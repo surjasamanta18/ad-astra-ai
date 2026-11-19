@@ -83,12 +83,12 @@ class MainActivity:ComponentActivity(){
 @Composable fun TaskScreen(tasks:List<TaskEntity>,repo:AstraRepository){
  var title by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
  Column(Modifier.fillMaxSize().padding(16.dp)){Text("Task Center",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Deep);Row{TextField(title,{title=it},Modifier.weight(1f),placeholder={Text("Add a task")});IconButton(onClick={if(title.isNotBlank()){val s=title.trim();title="";scope.launch{repo.addTask(s)}}}){Icon(Icons.Default.Add,"Add")}}
- LazyColumn{items(tasks){t->ListItem(headlineContent={Text(t.title)},supportingContent={Text(t.status)},trailingContent={IconButton(onClick={scope.launch{repo.deleteTask(t.id)}){Icon(Icons.Default.Delete,"Delete")}})}}}}
+ LazyColumn{items(tasks){t->ListItem(headlineContent={Text(t.title)},supportingContent={Text(t.status)},trailingContent={IconButton(onClick={scope.launch{repo.deleteTask(t.id)}}){Icon(Icons.Default.Delete,"Delete")})}}}}
 }
 @Composable fun MemoryScreen(memories:List<MemoryEntity>,repo:AstraRepository){
  var text by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
  Column(Modifier.fillMaxSize().padding(16.dp)){Text("Memory Center",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Deep);Text("Notes saved here remain on this device.",color=Color.Gray);Row{TextField(text,{text=it},Modifier.weight(1f),placeholder={Text("Write a memory")});IconButton(onClick={if(text.isNotBlank()){val s=text.trim();text="";scope.launch{repo.saveMemory(s)}}}){Icon(Icons.Default.Add,"Save")}}
- LazyColumn{items(memories){m->ListItem(headlineContent={Text(m.content)},trailingContent={IconButton(onClick={scope.launch{repo.deleteMemory(m.id)}){Icon(Icons.Default.Delete,"Delete")}})}}}}
+ LazyColumn{items(memories){m->ListItem(headlineContent={Text(m.content)},trailingContent={IconButton(onClick={scope.launch{repo.deleteMemory(m.id)}}){Icon(Icons.Default.Delete,"Delete")}})}}}}
 }
 @Composable fun ToolsScreen(){Column(Modifier.fillMaxSize().padding(20.dp)){Text("Tool Hub",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Deep);Text("Tool integrations are being built and will require explicit permissions.",color=Color.Gray);listOf("Web research","File workspace","Android actions","Project builder","YouTube research").forEach{ListItem(headlineContent={Text(it)},supportingContent={Text("Not connected yet")},leadingContent={Icon(Icons.Default.Extension,null,tint=Electric)})}}}
 @Composable fun SettingsScreen(dark:Boolean,setDark:(Boolean)->Unit){Column(Modifier.fillMaxSize().padding(20.dp)){Text("Settings",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Deep);ListItem(headlineContent={Text("Dark appearance")},trailingContent={Switch(dark,setDark)});Text("AI providers, API credential storage, wake phrase, accessibility permissions, backup and privacy controls will be implemented in later verified stages.",color=Color.Gray)}}
