@@ -1,13 +1,11 @@
 # Ad Astra AI
-
-Android-native personal assistant prototype built with Kotlin and Jetpack Compose.
-
-## Current stage
-- UI starter: Home, Tasks, Memory, Tools, Settings.
-- Electric-blue and white visual system.
-- Debug APK build workflow.
-
-This is a prototype. Voice, agent tools, persistent memory and phone automation are not connected yet. Permission and safety controls will be added before automation features.
-
+Android-first personal assistant project (Kotlin / Jetpack Compose).
+## Implemented stage
+- Home, chat, task center, memory center, tool hub, settings navigation.
+- Room database for local messages, tasks and memory notes.
+- Voice-input intent launch with microphone permission request.
+- Local prototype replies clearly indicate that AI is not connected.
+## Not yet implemented
+Remote AI provider, agent tool execution, wake phrase/background operation, accessibility actions, encrypted provider credentials, online research and offline AI model.
 ## Build
-Open in Android Studio, or use the GitHub Actions workflow to build a debug APK.
+GitHub Actions builds the debug APK and uploads it as an artifact. Review permissions before enabling automation integrations.
