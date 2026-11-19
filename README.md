@@ -1,11 +1,15 @@
 # Ad Astra AI
 Android-first personal assistant project (Kotlin / Jetpack Compose).
+
 ## Implemented stage
-- Home, chat, task center, memory center, tool hub, settings navigation.
+- Compose navigation: Home, Chat, Tasks, Memory, Tools, Settings.
 - Room database for local messages, tasks and memory notes.
-- Voice-input intent launch with microphone permission request.
-- Local prototype replies clearly indicate that AI is not connected.
+- Local repository CRUD flows.
+- Speech-recognition intent launcher with permission request.
+- Planning models and a central policy gate (contracts only).
+
 ## Not yet implemented
-Remote AI provider, agent tool execution, wake phrase/background operation, accessibility actions, encrypted provider credentials, online research and offline AI model.
+Remote AI provider, tool execution, wake phrase/background operation, Accessibility actions, credential configuration, online research, offline model.
+
 ## Build
-GitHub Actions builds the debug APK and uploads it as an artifact. Review permissions before enabling automation integrations.
+GitHub Actions builds a debug APK and uploads it as an artifact. Review permissions before enabling automation integrations.
