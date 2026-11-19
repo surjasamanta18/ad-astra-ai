@@ -13,3 +13,9 @@ Remote AI provider, tool execution, wake phrase/background operation, Accessibil
 
 ## Build
 GitHub Actions builds a debug APK and uploads it as an artifact. Review permissions before enabling automation integrations.
+
+Use the Gradle wrapper locally:
+```sh
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```

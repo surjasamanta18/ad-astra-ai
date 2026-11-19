@@ -35,7 +35,8 @@ private val Electric=Color(0xFF007BFF); private val Deep=Color(0xFF0A254A); priv
 class MainActivity:ComponentActivity(){
  private var tts:TextToSpeech?=null
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
- tts=TextToSpeech(this){ }; val repo=AstraRepository(AstraDatabase.get(this).dao())
+ tts=TextToSpeech(this){status->if(status==TextToSpeech.SUCCESS)tts?.language=Locale.getDefault()}
+ val repo=AstraRepository(AstraDatabase.get(this).dao())
  setContent { AstraShell(repo, {text->tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"astra")}) } }
  override fun onDestroy(){tts?.shutdown();super.onDestroy()}
 }
