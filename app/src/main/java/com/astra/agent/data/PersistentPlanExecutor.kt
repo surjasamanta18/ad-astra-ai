@@ -7,10 +7,7 @@ import com.astra.agent.core.StepExecutionStatus
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
-/**
- * Persists a bounded local-task plan before execution. Recovery is deliberately review-only:
- * interrupted sessions are not replayed because task creation may not be idempotent.
- */
+/** Persist bounded plans; interrupted work is never replayed automatically. */
 class PersistentPlanExecutor(private val dao: AstraDao) {
     suspend fun execute(plan: ExecutablePlan, approved: Boolean): ExecutionResult {
         val id = UUID.randomUUID().toString()
@@ -23,8 +20,10 @@ class PersistentPlanExecutor(private val dao: AstraDao) {
         if (dao.approveExecutionSession(id,System.currentTimeMillis()) != 1)
             return ExecutionResult(false,0,"Approval state transition rejected for session $id.")
         var completed=0
+        var currentIndex=-1
         try {
-            for(step in plan.steps) {
+            for((index,step) in plan.steps.withIndex()) {
+                currentIndex=index
                 val timestamp=System.currentTimeMillis()
                 dao.updateExecutionStep(id,step.id,"running","Creating local task",timestamp)
                 dao.addTask(TaskEntity(title=step.title))
@@ -34,12 +33,24 @@ class PersistentPlanExecutor(private val dao: AstraDao) {
             dao.updateExecutionSession(id,"completed",System.currentTimeMillis(),null)
             return ExecutionResult(true,completed,"Completed $completed local task(s). Session $id.",plan.steps.map { StepExecutionRecord(it.id,it.title,StepExecutionStatus.COMPLETED,"Saved locally") })
         } catch(c:CancellationException) {
-            dao.updateExecutionSession(id,"interrupted",System.currentTimeMillis(),"Cancelled; review before continuing")
+            val timestamp=System.currentTimeMillis()
+            if(currentIndex >= 0) {
+                val step=plan.steps[currentIndex]
+                dao.updateExecutionStep(id,step.id,"interrupted","Cancelled; review before continuing",timestamp)
+            }
+            for(step in plan.steps.drop(currentIndex+1)) {
+                dao.updateExecutionStep(id,step.id,"skipped","Not run after cancellation",timestamp)
+            }
+            dao.updateExecutionSession(id,"interrupted",timestamp,"Cancelled; review before continuing")
             throw c
         } catch(e:Exception) {
-            val step=plan.steps.getOrNull(completed)
-            if(step!=null) dao.updateExecutionStep(id,step.id,"failed",e.message ?: "Execution error",System.currentTimeMillis())
-            dao.updateExecutionSession(id,"failed",System.currentTimeMillis(),e.message ?: "Execution error")
+            val timestamp=System.currentTimeMillis()
+            val step=plan.steps.getOrNull(currentIndex)
+            if(step!=null) dao.updateExecutionStep(id,step.id,"failed",e.message ?: "Execution error",timestamp)
+            for(skipped in plan.steps.drop(currentIndex+1)) {
+                dao.updateExecutionStep(id,skipped.id,"skipped","Not run after failure",timestamp)
+            }
+            dao.updateExecutionSession(id,"failed",timestamp,e.message ?: "Execution error")
             return ExecutionResult(false,completed,"Stopped after $completed task(s): ${e.message ?: "execution error"}. Session $id.",emptyList())
         }
     }
