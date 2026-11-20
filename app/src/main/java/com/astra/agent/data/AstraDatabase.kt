@@ -15,6 +15,7 @@ data class MemoryEntity(@PrimaryKey(autoGenerate=true) val id:Long=0, val conten
 
 @Dao interface AstraDao {
  @Query("SELECT * FROM messages ORDER BY createdAt ASC") fun messages():Flow<List<MessageEntity>>
+ @Query("SELECT * FROM messages ORDER BY id DESC LIMIT 20") suspend fun recentMessages():List<MessageEntity>
  @Insert suspend fun addMessage(item:MessageEntity)
  @Query("DELETE FROM messages") suspend fun clearMessages()
  @Query("SELECT * FROM tasks ORDER BY createdAt DESC") fun tasks():Flow<List<TaskEntity>>
