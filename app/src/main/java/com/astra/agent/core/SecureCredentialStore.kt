@@ -18,20 +18,19 @@ class SecureCredentialStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun save(providerId: String, apiKey: String) {
-        require(providerId.isNotBlank()) { "Provider ID must not be blank." }
+        validateProviderId(providerId)
         require(apiKey.isNotBlank()) { "API key must not be blank." }
-        val encrypted = encrypt(apiKey)
-        prefs.edit().putString(providerId, encrypted).apply()
+        prefs.edit().putString(providerId, encrypt(apiKey)).apply()
     }
 
     fun read(providerId: String): String? {
-        require(providerId.isNotBlank()) { "Provider ID must not be blank." }
+        validateProviderId(providerId)
         val stored = prefs.getString(providerId, null) ?: return null
         return decrypt(stored)
     }
 
     fun delete(providerId: String) {
-        require(providerId.isNotBlank()) { "Provider ID must not be blank." }
+        validateProviderId(providerId)
         prefs.edit().remove(providerId).apply()
     }
 
@@ -39,12 +38,17 @@ class SecureCredentialStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
+    private fun validateProviderId(providerId: String) {
+        require(providerId.isNotBlank() && providerId.length <= 128) {
+            "Provider ID must be between 1 and 128 characters."
+        }
+    }
+
     private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val iv = cipher.iv
         val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        return Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
+        return Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
             Base64.encodeToString(ciphertext, Base64.NO_WRAP)
     }
 
@@ -52,15 +56,16 @@ class SecureCredentialStore(context: Context) {
         val parts = encoded.split(":", limit = 2)
         require(parts.size == 2) { "Stored credential format is invalid." }
         val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+        require(iv.size == IV_BYTES) { "Stored credential IV is invalid." }
         val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, iv))
         return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun getOrCreateKey(): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return@synchronized it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -72,7 +77,7 @@ class SecureCredentialStore(context: Context) {
                 .setRandomizedEncryptionRequired(true)
                 .build()
         )
-        return generator.generateKey()
+        generator.generateKey()
     }
 
     companion object {
@@ -81,5 +86,7 @@ class SecureCredentialStore(context: Context) {
         private const val KEY_ALIAS = "ad_astra_provider_credentials_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val TAG_BITS = 128
+        private const val IV_BYTES = 12
+        private val KEY_LOCK = Any()
     }
 }
