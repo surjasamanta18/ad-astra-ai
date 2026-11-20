@@ -70,7 +70,7 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
  /** Parse a bounded plan and execute only the fixed task action after explicit approval. */
  suspend fun executeStructuredPlan(json:String, approved:Boolean):ExecutionResult {
   val plan=ExecutablePlanParser.parse(json)
-  return ApprovedPlanExecutor().execute(plan,approved) { title -> addTask(title) }
+  return ApprovedPlanExecutor().execute(plan, approved, createTask = { title -> addTask(title) })
  }
  suspend fun clearChat()=dao.clearMessages()
  suspend fun addTask(title:String){ val cleaned=title.trim(); require(cleaned.isNotEmpty()){"Task title must not be blank"}; dao.addTask(TaskEntity(title=cleaned)) }
