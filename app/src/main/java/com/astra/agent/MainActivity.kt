@@ -247,9 +247,8 @@ fun ToolsScreen() {
 
 @Composable
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    Column(Modifier.fillMaxSize()) {
         ListItem(headlineContent = { Text("Dark appearance") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
-        Text("AI providers, API credential storage, wake phrase, accessibility permissions, backup and privacy controls will be implemented in later verified stages.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AIProviderSettings()
     }
 }
