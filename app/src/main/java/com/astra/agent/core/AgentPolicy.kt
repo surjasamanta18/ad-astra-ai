@@ -6,7 +6,8 @@ object AgentPolicy {
  fun isRegisteredPrototypeTool(name:String)=name in allowedPrototypeTools
  fun requiresTaskApproval(toolName:String)=toolName !in setOf("memory_search","web_search")
  fun validatePlan(plan:AgentPlan):Boolean =
-  plan.steps.isNotEmpty() &&
+  plan.summary.isNotBlank() && plan.steps.isNotEmpty() &&
+   plan.steps.map { it.id }.distinct().size == plan.steps.size &&
    plan.steps.all{
     it.toolName.isNotBlank() &&
      it.description.isNotBlank() &&
