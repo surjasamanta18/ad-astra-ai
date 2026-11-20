@@ -37,17 +37,32 @@ private val Ice = Color(0xFFDCEBFF)
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) tts?.language = Locale.getDefault()
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                val languageStatus = tts?.setLanguage(Locale.getDefault())
+                if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                    languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                ) {
+                    tts?.language = Locale.US
+                }
+            }
         }
         val repo = AstraRepository(AstraDatabase.get(this).dao())
-        setContent { AstraShell(repo) { text -> tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "astra") } }
+        setContent {
+            AstraShell(repo) { text ->
+                if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "astra")
+            }
+        }
     }
 
     override fun onDestroy() {
+        ttsReady = false
+        tts?.stop()
         tts?.shutdown()
         super.onDestroy()
     }
@@ -72,7 +87,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                 }
             }
         }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).background(if (dark) Color(0xFF071426) else Color(0xFFF5F8FF))) {
+            Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
                 when (tab) {
                     0 -> HomeScreen({ tab = 1 }, { tab = 2 }, { tab = 3 })
                     1 -> ChatScreen(messages, repo, speak)
@@ -90,7 +105,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
 fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column { Text("AD ASTRA", color = Electric, fontWeight = FontWeight.Bold, letterSpacing = 3.sp); Text("Personal assistant", color = Deep) }
+            Column { Text("AD ASTRA", color = Electric, fontWeight = FontWeight.Bold, letterSpacing = 3.sp); Text("Personal assistant", color = MaterialTheme.colorScheme.onSurface) }
             Spacer(Modifier.weight(1f)); Text("LOCAL", color = Electric, fontSize = 12.sp)
         }
         Spacer(Modifier.height(36.dp))
@@ -99,7 +114,7 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
         Text("Hello. I'm Astra.", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Deep)
-        Text("Your assistant is ready for a conversation.", color = Color.Gray)
+        Text("Your assistant is ready for a conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         Button(onClick = chat, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Default.Chat, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Open conversation")
@@ -110,7 +125,7 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
             Quick("Memory", "Saved notes", mem, Modifier.weight(1f))
         }
         Spacer(Modifier.height(22.dp))
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp)) { Text("BUILD STATUS", color = Electric, fontWeight = FontWeight.Bold); Text("Local UI and database foundations. AI and automation connectors are not active yet.", color = Deep) }
         }
     }
@@ -118,7 +133,7 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
 
 @Composable
 fun Quick(title: String, subtitle: String, go: () -> Unit, modifier: Modifier) {
-    Card(onClick = go, modifier = modifier.height(100.dp), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Ice)) {
+    Card(onClick = go, modifier = modifier.height(100.dp), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.Center) { Text(title, fontWeight = FontWeight.Bold, color = Deep); Text(subtitle, fontSize = 12.sp, color = Deep) }
     }
 }
@@ -126,27 +141,48 @@ fun Quick(title: String, subtitle: String, go: () -> Unit, modifier: Modifier) {
 @Composable
 fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
+    var speechError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
-            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input = it }
+            val recognizedText = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (recognizedText.isNullOrBlank()) {
+                speechError = "I couldn't recognize speech. Please try again."
+            } else {
+                input = recognizedText
+                speechError = null
+            }
+        } else {
+            speechError = "Speech input was cancelled or unavailable."
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             try {
-                speechLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
-            } catch (_: Exception) { }
+                speechLauncher.launch(
+                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                )
+                speechError = null
+            } catch (_: Exception) {
+                speechError = "Speech recognition is unavailable on this device."
+            }
+        } else {
+            speechError = "Microphone permission was denied."
         }
     }
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("Conversation", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Deep)
-        Text("Prototype: messages are stored locally.", fontSize = 12.sp, color = Color.Gray)
+        Text("Prototype: messages are stored locally.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start) {
-                    Surface(color = if (message.isUser) Electric else Color.White, shape = RoundedCornerShape(16.dp)) {
-                        Text(message.text, Modifier.padding(12.dp), color = if (message.isUser) Color.White else Deep)
+                    Surface(color = if (message.isUser) Electric else MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+                        Text(message.text, Modifier.padding(12.dp), color = if (message.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -154,7 +190,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
             TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Astra…") }, maxLines = 4)
-            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { repo.send(value) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
+            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
         }
     }
 }
