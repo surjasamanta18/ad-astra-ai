@@ -10,9 +10,7 @@ android {
     defaultConfig { applicationId = "com.astra.agent"; minSdk = 26; targetSdk = 35; versionCode = 2; versionName = "0.2.0" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-}
-
-kotlinOptions { jvmTarget = "17" }
+    kotlinOptions { jvmTarget = "17" }
 }
 kapt { correctErrorTypes = true }
 dependencies {
@@ -33,4 +31,5 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling:1.7.6")
+    testImplementation("junit:junit:4.13.2")
 }

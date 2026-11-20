@@ -7,7 +7,7 @@ class AgentEngine {
   if(cleaned.isBlank()) return AgentPlan("No request supplied.", emptyList())
   return AgentPlan(
    summary="Review the request and decide which supported actions are needed.",
-   steps=listOf(PlannedStep("step-1","Review and clarify the task: $cleaned","planning",true)),
+   steps=listOf(PlannedStep("step-1","Review and clarify the task: $cleaned","task_manager",true)),
    approvalRequired=true
   )
  }
