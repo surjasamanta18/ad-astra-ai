@@ -20,7 +20,6 @@ class AgentPolicyTest {
     @Test
     fun unknownToolIsRejected() {
         assertFalse(AgentPolicy.canExecute("shell_execute", approved = true))
-
         val plan = AgentPlan(
             summary = "Untrusted step",
             steps = listOf(PlannedStep("1", "Run a shell command", "shell_execute"))
