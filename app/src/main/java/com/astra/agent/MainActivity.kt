@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val repo = AstraRepository(AstraDatabase.get(this).dao())
+        val repo = AstraRepository(AstraDatabase.get(this).dao(), this)
         setContent {
             AstraShell(repo) { text ->
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "astra")
@@ -176,7 +176,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     }
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("Conversation", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("Prototype: messages are stored locally.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("AI chat uses your configured provider; conversation history is stored locally.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { message ->
