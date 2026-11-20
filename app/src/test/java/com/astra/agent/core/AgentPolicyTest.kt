@@ -29,7 +29,7 @@ class AgentPolicyTest {
     }
 
     @Test
-    fun blankOrEmptyPlansAreRejected() {
+    fun duplicateStepIdsAndBlankSummariesAreRejected() {\n        assertFalse(AgentPolicy.validatePlan(AgentPlan(" ", listOf(PlannedStep("1", "x", "task_manager")))))\n        assertFalse(AgentPolicy.validatePlan(AgentPlan("Duplicate", listOf(PlannedStep("1", "x", "task_manager"), PlannedStep("1", "y", "task_manager")))))\n    }\n\n    @Test\n    fun engineDraftProducesValidRegisteredPlan() {\n        assertTrue(AgentEngine().validate(AgentEngine().draftPlan("test")))\n    }\n\n    @Test\n    fun blankOrEmptyPlansAreRejected() {
         assertFalse(AgentPolicy.validatePlan(AgentPlan("Blank", emptyList())))
         assertFalse(
             AgentPolicy.validatePlan(
