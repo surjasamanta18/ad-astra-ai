@@ -96,7 +96,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                     1 -> ChatScreen(messages, repo, speak)
                     2 -> TaskScreen(tasks, repo)
                     3 -> MemoryScreen(memories, repo)
-                    4 -> ToolsScreen()
+                    4 -> ToolsScreen(repo)
                     else -> SettingsScreen(dark) { dark = it }
                 }
             }
@@ -258,13 +258,35 @@ fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository) {
 }
 
 @Composable
-fun ToolsScreen() {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+fun ToolsScreen(repo: AstraRepository) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var label by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Tool Hub", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("Tool integrations are being built and will require explicit permissions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf("Web research", "File workspace", "Android actions", "Project builder", "YouTube research").forEach {
-            ListItem(headlineContent = { Text(it) }, supportingContent = { Text("Not connected yet") }, leadingContent = { Icon(Icons.Default.Extension, contentDescription = null, tint = Electric) })
+        Text("Accessibility actions are limited and require your confirmation each time. Use only for ordinary navigation on a screen you can review.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Enable accessibility service") }
+        OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
+        Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = !busy, onClick = { pending = "scroll-forward" }) { Text("Scroll down") }
+            OutlinedButton(enabled = !busy, onClick = { pending = "scroll-back" }) { Text("Scroll up") }
         }
+        result?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    pending?.let { action ->
+        AlertDialog(onDismissRequest = { if (!busy) pending = null }, title = { Text("Confirm Android action") },
+            text = { Text(if (action == "click") "Click the visible label: \"$label\"? Review the screen yourself before confirming." else if (action == "scroll-forward") "Scroll the active screen down?" else "Scroll the active screen up?") },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                busy = true
+                val request = if (action == "click") com.astra.agent.core.ActionRequest(com.astra.agent.core.AgentAction.ClickVisibleLabel(label.trim()), "User-requested visible-label click", true)
+                    else com.astra.agent.core.ActionRequest(com.astra.agent.core.AgentAction.ScrollWindow(action == "scroll-forward"), "User-requested scroll", true)
+                scope.launch { try { result = com.astra.agent.core.AgentActionDispatcher(context, repo).dispatch(request, true) } catch (e: Exception) { result = e.message ?: "Action failed." } finally { busy = false; pending = null } }
+            }) { Text("Confirm action") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { pending = null }) { Text("Cancel") } })
     }
 }
 

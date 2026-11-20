@@ -46,6 +46,8 @@ class AstraAccessibilityService : AccessibilityService() {
         fun requestSnapshot(): String = activeService?.getVisibleUiSummary()
             ?: "Screen awareness service is not enabled. Enable it in Android Accessibility settings."
         fun isConnected(): Boolean = activeService != null
+        fun performApprovedClick(label: String): String = activeService?.clickVisibleLabel(label, true) ?: "Accessibility service is disconnected."
+        fun performApprovedScroll(forward: Boolean): String = activeService?.scrollActiveWindow(forward, true) ?: "Accessibility service is disconnected."
     }
 
     override fun onServiceConnected() { super.onServiceConnected(); activeService = this }
