@@ -9,6 +9,33 @@ class AstraAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
+    /** Executes one exact-label click only after explicit approval. */
+    fun clickVisibleLabel(label: String, approved: Boolean): String {
+        if (!approved) return "Approval required."
+        val target = label.trim().take(120)
+        if (target.isBlank()) return "A visible label is required."
+        val root = rootInActiveWindow ?: return "No active window."
+        return try {
+            val nodes = root.findAccessibilityNodeInfosByText(target) ?: return "Label not found."
+            try {
+                val node = nodes.firstOrNull { it.isVisibleToUser && it.isClickable && !it.isPassword && !it.isEditable }
+                    ?: return "No safe clickable match for that label."
+                if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Clicked approved visible label."
+                else "Click was rejected by Android."
+            } finally { nodes.forEach { it.recycle() } }
+        } finally { root.recycle() }
+    }
+
+    /** One scroll action on the active window, only after explicit approval. */
+    fun scrollActiveWindow(forward: Boolean, approved: Boolean): String {
+        if (!approved) return "Approval required."
+        val root = rootInActiveWindow ?: return "No active window."
+        return try {
+            val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            if (root.performAction(action)) "Scroll action performed." else "Active window did not accept scroll."
+        } finally { root.recycle() }
+    }
+
     fun getVisibleUiSummary(): String {
         val root = rootInActiveWindow ?: return "No active window"
         return try { summarize(root, 0, 30) } finally { root.recycle() }
