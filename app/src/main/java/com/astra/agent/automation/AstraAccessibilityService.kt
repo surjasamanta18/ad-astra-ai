@@ -3,6 +3,7 @@ package com.astra.agent.automation
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.security.MessageDigest
 
 /** Opt-in screen observation. UI text is read only on explicit user request. */
 class AstraAccessibilityService : AccessibilityService() {
@@ -85,11 +86,23 @@ class AstraAccessibilityService : AccessibilityService() {
         return try { summarize(root, 0, 30) } finally { root.recycle() }
     }
 
+    /** Creates an ephemeral digest of a bounded, non-editable/non-password summary; raw text is not retained. */
+    private fun observationFingerprint(): String? {
+        val root = rootInActiveWindow ?: return null
+        return try {
+            val summary = summarize(root, 0, 30).take(4000)
+            MessageDigest.getInstance("SHA-256")
+                .digest(summary.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        } finally { root.recycle() }
+    }
+
     companion object {
         @Volatile private var activeService: AstraAccessibilityService? = null
         fun requestSnapshot(): String = activeService?.getVisibleUiSummary()
             ?: "Screen awareness service is not enabled. Enable it in Android Accessibility settings."
         fun isConnected(): Boolean = activeService != null
+        fun observationFingerprint(): String? = activeService?.observationFingerprint()
         fun performApprovedClick(label: String): String = activeService?.clickVisibleLabel(label, true) ?: "Accessibility service is disconnected."
         fun performApprovedScroll(forward: Boolean): String = activeService?.scrollActiveWindow(forward, true) ?: "Accessibility service is disconnected."
     }
