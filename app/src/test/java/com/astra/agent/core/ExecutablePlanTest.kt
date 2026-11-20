@@ -28,7 +28,7 @@ class ExecutablePlanTest {
     @Test fun executionRequiresApproval() = runBlocking {
         var calls = 0
         val plan = ExecutablePlanParser.parse("""{"summary":"x","steps":[{"id":"a","title":"Task"}]}""")
-        val result = ApprovedPlanExecutor().execute(plan, false) { calls++ }
+        val result = ApprovedPlanExecutor().execute(plan, false, createTask = { calls++ })
         assertFalse(result.success)
         assertEquals(0, calls)
     }
@@ -47,7 +47,7 @@ class ExecutablePlanTest {
     @Test fun stopsAfterFirstFailureAndReportsFailedStep() = runBlocking {
         var calls = 0
         val plan = ExecutablePlanParser.parse("""{"summary":"x","steps":[{"id":"a","title":"First"},{"id":"b","title":"Second"}]}""")
-        val result = ApprovedPlanExecutor().execute(plan, true) { calls++; if (calls == 1) error("test failure") }
+        val result = ApprovedPlanExecutor().execute(plan, true, createTask = { calls++; if (calls == 1) error("test failure") })
         assertFalse(result.success)
         assertEquals(0, result.completedSteps)
         assertEquals(1, calls)
