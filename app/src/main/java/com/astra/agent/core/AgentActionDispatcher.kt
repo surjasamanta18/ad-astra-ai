@@ -47,8 +47,8 @@ class AgentActionDispatcher(
         message.contains("rejected", ignoreCase = true) -> "Failed: Android rejected the action."
         message.contains("No active window", ignoreCase = true) -> "Failed: no active window."
         message.contains("approval required", ignoreCase = true) -> "Not executed: approval required."
-        message.startsWith("Clicked", ignoreCase = true) -> "Action attempted: click accepted by Android; screen outcome not verified."
-        message.startsWith("Scroll action", ignoreCase = true) -> "Action attempted: scroll accepted by Android; screen outcome not verified."
-        else -> "Action outcome not verified: $message"
+        message.startsWith("Clicked", ignoreCase = true) -> "ACTION_ACCEPTED: Android accepted the click request; OUTCOME_UNVERIFIED: no follow-up observation confirmed the result."
+        message.startsWith("Scroll action", ignoreCase = true) -> "ACTION_ACCEPTED: Android accepted the scroll request; OUTCOME_UNVERIFIED: no follow-up observation confirmed the result."
+        else -> "OUTCOME_UNCERTAIN: $message"
     }
 }
