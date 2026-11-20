@@ -2,10 +2,14 @@ package com.astra.agent.core
 
 import android.content.Context
 import android.content.Intent
+import com.astra.agent.data.AstraRepository
 
-/** Dispatcher requires explicit approval for externally directed actions. */
-class AgentActionDispatcher(private val context: Context) {
-    fun dispatch(request: ActionRequest, approved: Boolean): String {
+/** Dispatcher executes only defined actions and uses the app repository for local persistence. */
+class AgentActionDispatcher(
+    private val context: Context,
+    private val repository: AstraRepository
+) {
+    suspend fun dispatch(request: ActionRequest, approved: Boolean): String {
         val risk = AgentActionPolicy.validate(request.action)
         if (AgentActionPolicy.confirmationRequired(risk) && !approved) {
             return "Approval required before this action can proceed."
@@ -19,7 +23,10 @@ class AgentActionDispatcher(private val context: Context) {
                 context.startActivity(intent)
                 "Opened link using " + resolver.packageName + "."
             }
-            is AgentAction.CreateLocalTask -> "Local task creation is not connected to the database yet."
+            is AgentAction.CreateLocalTask -> {
+                repository.addTask(action.title)
+                "Task saved locally: " + action.title.trim()
+            }
         }
     }
 }
