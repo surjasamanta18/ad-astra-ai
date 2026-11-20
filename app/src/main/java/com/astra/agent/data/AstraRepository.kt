@@ -56,6 +56,17 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
   dao.addMessage(MessageEntity(text=result,isUser=false))
   return result
  }
+ /** Generate machine-readable plan proposals; this does not execute anything. */
+ suspend fun proposeStructuredPlan(text: String): String {
+  val goal = AgentPlanning.goal(text)
+  val (model, client) = provider()
+  val prompt = """Convert the user's goal into JSON only, no markdown. Schema: {"summary":"short summary","steps":[{"id":"step-1","title":"task title","kind":"create_local_task"}]}. Only create_local_task actions are supported. Break the goal into useful local tasks. 1 to 10 steps, titles max 200 chars and summary max 500. Do not propose external or device actions."""
+  val raw = client.complete(AICompletionRequest(model, listOf(AIMessage("system", prompt), AIMessage("user", goal)), maxTokens=700)).text.trim()
+  val plan = ExecutablePlanParser.parse(raw)
+  return org.json.JSONObject().put("summary", plan.summary).put("steps", org.json.JSONArray().apply {
+   plan.steps.forEach { put(org.json.JSONObject().put("id",it.id).put("title",it.title).put("kind",it.kind)) }
+  }).toString()
+ }
  /** Parse a bounded plan and execute only the fixed task action after explicit approval. */
  suspend fun executeStructuredPlan(json:String, approved:Boolean):ExecutionResult {
   val plan=ExecutablePlanParser.parse(json)
