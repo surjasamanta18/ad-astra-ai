@@ -142,6 +142,9 @@ fun Quick(title: String, subtitle: String, go: () -> Unit, modifier: Modifier) {
 fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     var speechError by remember { mutableStateOf<String?>(null) }
+    var planJson by remember { mutableStateOf<String?>(null) }
+    var planBusy by remember { mutableStateOf(false) }
+    var planError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
@@ -191,8 +194,18 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             IconButton(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
             TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Astra…") }, maxLines = 4)
             IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
-            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.planGoal(value)) } } }) { Icon(Icons.Default.Assignment, contentDescription = "Plan goal", tint = Electric) }
+            IconButton(enabled = input.isNotBlank() && !planBusy, onClick = { val value = input.trim(); input = ""; planBusy = true; planError = null; scope.launch { try { planJson = repo.proposeStructuredPlan(value) } catch (e: Exception) { planError = e.message ?: "Plan generation failed." } finally { planBusy = false } } }) { Icon(Icons.Default.Assignment, contentDescription = "Generate executable plan", tint = Electric) }
         }
+    }
+    if (planBusy) AlertDialog(onDismissRequest = {}, title = { Text("Preparing plan") }, text = { Text("Ad Astra is creating and validating a structured plan…") }, confirmButton = {})
+    planError?.let { err -> AlertDialog(onDismissRequest = { planError = null }, title = { Text("Plan failed") }, text = { Text(err) }, confirmButton = { TextButton(onClick = { planError = null }) { Text("OK") } }) }
+    planJson?.let { json ->
+        val plan = try { com.astra.agent.core.ExecutablePlanParser.parse(json) } catch (_: Exception) { null }
+        AlertDialog(onDismissRequest = { planJson = null },
+            title = { Text("Review plan") },
+            text = { Column { Text(plan?.summary ?: "Invalid plan"); Spacer(Modifier.height(8.dp)); plan?.steps?.forEachIndexed { i, step -> Text("${i+1}. ${step.title}"); Spacer(Modifier.height(4.dp) } } },
+            confirmButton = { TextButton(onClick = { scope.launch { val result = repo.executeStructuredPlan(json, true); planJson = null; speak(result.message) } }) { Text("Approve & execute") } },
+            dismissButton = { TextButton(onClick = { planJson = null }) { Text("Cancel") } })
     }
 }
 
