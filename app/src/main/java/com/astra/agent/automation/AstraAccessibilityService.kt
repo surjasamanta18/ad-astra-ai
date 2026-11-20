@@ -9,31 +9,75 @@ class AstraAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
-    /** Executes one exact-label click only after explicit approval. */
+    /** Exact-label click only after approval; searches bounded clickable ancestors and refuses ambiguous matches. */
     fun clickVisibleLabel(label: String, approved: Boolean): String {
         if (!approved) return "Approval required."
         val target = label.trim().take(120)
         if (target.isBlank()) return "A visible label is required."
         val root = rootInActiveWindow ?: return "No active window."
         return try {
-            val nodes = root.findAccessibilityNodeInfosByText(target) ?: return "Label not found."
+            val matches = root.findAccessibilityNodeInfosByText(target) ?: return "Label not found."
+            val candidates = mutableMapOf<String, AccessibilityNodeInfo>()
             try {
-                val node = nodes.firstOrNull { it.isVisibleToUser && it.isClickable && !it.isPassword && !it.isEditable }
-                    ?: return "No safe clickable match for that label."
-                if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Clicked approved visible label."
-                else "Click was rejected by Android."
-            } finally { nodes.forEach { it.recycle() } }
+                for (match in matches) {
+                    var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(match)
+                    var depth = 0
+                    while (current != null && depth <= 5) {
+                        val parent = current.parent
+                        if (current.isVisibleToUser && current.isClickable && !current.isPassword && !current.isEditable) {
+                            val signature = nodeSignature(current)
+                            if (!candidates.containsKey(signature)) candidates[signature] = AccessibilityNodeInfo.obtain(current)
+                            current.recycle()
+                            break
+                        }
+                        current.recycle()
+                        current = parent
+                        depth++
+                    }
+                    current?.recycle()
+                }
+                when {
+                    candidates.isEmpty() -> "No safe clickable match for that label."
+                    candidates.size > 1 -> "Ambiguous label: multiple clickable targets found."
+                    else -> candidates.values.first().let { if (it.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Clicked approved visible label." else "Click was rejected by Android." }
+                }
+            } finally {
+                candidates.values.forEach { it.recycle() }
+                matches.forEach { it.recycle() }
+            }
         } finally { root.recycle() }
     }
 
-    /** One scroll action on the active window, only after explicit approval. */
+    /** Performs exactly one scroll action on a visible scrollable node after approval. */
     fun scrollActiveWindow(forward: Boolean, approved: Boolean): String {
         if (!approved) return "Approval required."
         val root = rootInActiveWindow ?: return "No active window."
         return try {
-            val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-            if (root.performAction(action)) "Scroll action performed." else "Active window did not accept scroll."
+            val containers = findScrollable(root, 0, 80)
+            try {
+                if (containers.isEmpty()) return "No visible scrollable container."
+                val container = containers.maxByOrNull { it.childCount } ?: return "No visible scrollable container."
+                val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                if (container.performAction(action)) "Scroll action performed." else "Scrollable container rejected action."
+            } finally { containers.forEach { it.recycle() } }
         } finally { root.recycle() }
+    }
+
+    private fun nodeSignature(node: AccessibilityNodeInfo): String {
+        val rect = android.graphics.Rect()
+        node.getBoundsInScreen(rect)
+        return "${node.className}|${node.text}|${node.contentDescription}|${rect.flattenToString()}"
+    }
+
+    private fun findScrollable(node: AccessibilityNodeInfo, depth: Int, budget: Int): MutableList<AccessibilityNodeInfo> {
+        val found = mutableListOf<AccessibilityNodeInfo>()
+        if (budget <= 0 || depth > 8) return found
+        if (node.isScrollable && node.isVisibleToUser && !node.isPassword && !node.isEditable) found.add(AccessibilityNodeInfo.obtain(node))
+        for (i in 0 until minOf(node.childCount, budget, 20)) {
+            val child = node.getChild(i) ?: continue
+            try { found.addAll(findScrollable(child, depth + 1, budget - i - 1)) } finally { child.recycle() }
+        }
+        return found
     }
 
     fun getVisibleUiSummary(): String {
