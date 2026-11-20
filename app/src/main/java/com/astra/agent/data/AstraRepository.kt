@@ -3,6 +3,7 @@ package com.astra.agent.data
 import android.content.Context
 import com.astra.agent.core.AICompletionRequest
 import com.astra.agent.core.AIMessage
+import com.astra.agent.core.AgentPlanning
 import com.astra.agent.core.OpenAICompatibleConfig
 import com.astra.agent.core.OpenAICompatibleProvider
 import com.astra.agent.core.SecureCredentialStore
@@ -13,25 +14,44 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
  val tasks: Flow<List<TaskEntity>> = dao.tasks()
  val memories: Flow<List<MemoryEntity>> = dao.memories()
 
+ private fun provider(): Pair<String, OpenAICompatibleProvider> {
+  val prefs=context.applicationContext.getSharedPreferences("astra_ai_settings",Context.MODE_PRIVATE)
+  val endpoint=prefs.getString("endpoint","https://api.openai.com/v1/chat/completions").orEmpty().trim()
+  val model=prefs.getString("model","gpt-4o-mini").orEmpty().trim()
+  val key=SecureCredentialStore(context).read("openai-compatible")
+  if(key.isNullOrBlank()) throw IllegalStateException("No API key saved. Open AI Provider settings and save your key.")
+  return model to OpenAICompatibleProvider(OpenAICompatibleConfig(endpoint,model,key))
+ }
+
  suspend fun send(text: String): String {
-  val cleaned = text.trim()
-  require(cleaned.isNotEmpty()) { "Message text must not be blank" }
+  val cleaned=text.trim()
+  require(cleaned.isNotEmpty()) { "Message text must not be blank." }
   dao.addMessage(MessageEntity(text=cleaned,isUser=true))
-  val reply = try {
-   val prefs=context.applicationContext.getSharedPreferences("astra_ai_settings",Context.MODE_PRIVATE)
-   val endpoint=prefs.getString("endpoint","https://api.openai.com/v1/chat/completions").orEmpty().trim()
-   val model=prefs.getString("model","gpt-4o-mini").orEmpty().trim()
-   val key=SecureCredentialStore(context).read("openai-compatible")
-   if(key.isNullOrBlank()) throw IllegalStateException("No API key saved. Open AI Provider settings and save your key.")
+  val reply=try {
+   val (model,client)=provider()
    val history=dao.recentMessages().asReversed().takeLast(20).map { AIMessage(if(it.isUser) "user" else "assistant",it.text) }
-   val system=AIMessage("system","You are Ad Astra, a helpful personal assistant. Be clear, concise, and safety-conscious. You may suggest actions, but do not claim to have performed actions on the phone unless a connected, permissioned tool confirms it.")
-   OpenAICompatibleProvider(OpenAICompatibleConfig(endpoint,model,key)).complete(AICompletionRequest(model,listOf(system)+history,maxTokens=800)).text.trim()
-    .ifBlank { "The AI provider returned an empty reply." }
+   val system=AIMessage("system","You are Ad Astra, a helpful personal assistant. Be clear, concise, and safety-conscious. Never claim to perform phone actions unless a connected, permissioned tool confirms it.")
+   client.complete(AICompletionRequest(model,listOf(system)+history,maxTokens=800)).text.trim().ifBlank { "The provider returned an empty reply." }
   } catch(e: Exception) {
    "I couldn't reach the AI provider: ${e.message ?: "unknown error"}. Check your provider settings and connection."
   }
   dao.addMessage(MessageEntity(text=reply,isUser=false))
   return reply
+ }
+
+ /** Generate a proposed plan only. This method does not execute device actions. */
+ suspend fun planGoal(text: String): String {
+  val goal=AgentPlanning.goal(text)
+  dao.addMessage(MessageEntity(text="Plan this goal: $goal",isUser=true))
+  val result=try {
+   val (model,client)=provider()
+   client.complete(AICompletionRequest(model,listOf(AIMessage("system",AgentPlanning.SYSTEM_PROMPT),AIMessage("user",goal)),maxTokens=1000)).text.trim()
+    .ifBlank { "The provider returned an empty plan." }
+  } catch(e: Exception) {
+   "I couldn't create the plan: ${e.message ?: "unknown error"}. Check provider settings and connection."
+  }
+  dao.addMessage(MessageEntity(text=result,isUser=false))
+  return result
  }
  suspend fun clearChat()=dao.clearMessages()
  suspend fun addTask(title:String){ val cleaned=title.trim(); require(cleaned.isNotEmpty()){"Task title must not be blank"}; dao.addTask(TaskEntity(title=cleaned)) }
