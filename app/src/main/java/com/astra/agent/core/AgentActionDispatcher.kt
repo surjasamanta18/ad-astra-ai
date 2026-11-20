@@ -13,23 +13,23 @@ class AgentActionDispatcher(
     suspend fun dispatch(request: ActionRequest, approved: Boolean): String {
         val risk = AgentActionPolicy.validate(request.action)
         if ((request.requiresConfirmation || AgentActionPolicy.confirmationRequired(risk)) && !approved) {
-            return "Approval required before this action can proceed."
+            return "Not executed: approval required."
         }
         return when (val action = request.action) {
             is AgentAction.ClickVisibleLabel -> {
-                if (!approved) return "Approval required before clicking a visible UI label."
-                AstraAccessibilityService.performApprovedClick(action.label)
+                if (!approved) return "Not executed: approval required before clicking."
+                reportAttempt(AstraAccessibilityService.performApprovedClick(action.label))
             }
             is AgentAction.ScrollWindow -> {
-                if (!approved) return "Approval required before scrolling."
-                AstraAccessibilityService.performApprovedScroll(action.forward)
+                if (!approved) return "Not executed: approval required before scrolling."
+                reportAttempt(AstraAccessibilityService.performApprovedScroll(action.forward))
             }
             is AgentAction.OpenWebPage -> {
-                if (!approved) return "Approval required before opening an external link."
+                if (!approved) return "Not executed: approval required before opening a link."
                 val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(action.url.trim()))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 val resolver = intent.resolveActivity(context.packageManager)
-                    ?: return "No compatible app is available to open this link."
+                    ?: return "Failed: no compatible app is available to open this link."
                 context.startActivity(intent)
                 "Opened link using ${resolver.packageName}."
             }
@@ -38,5 +38,17 @@ class AgentActionDispatcher(
                 "Saved task to your local task database."
             }
         }
+    }
+
+    /** Accessibility responses describe an attempted action, not independently verified screen state. */
+    private fun reportAttempt(message: String): String = when {
+        message.contains("disconnected", ignoreCase = true) -> "Failed: accessibility service is disconnected."
+        message.contains("not found", ignoreCase = true) -> "Failed: visible label was not found."
+        message.contains("rejected", ignoreCase = true) -> "Failed: Android rejected the action."
+        message.contains("No active window", ignoreCase = true) -> "Failed: no active window."
+        message.contains("approval required", ignoreCase = true) -> "Not executed: approval required."
+        message.startsWith("Clicked", ignoreCase = true) -> "Action attempted: click accepted by Android; screen outcome not verified."
+        message.startsWith("Scroll action", ignoreCase = true) -> "Action attempted: scroll accepted by Android; screen outcome not verified."
+        else -> "Action outcome not verified: $message"
     }
 }
