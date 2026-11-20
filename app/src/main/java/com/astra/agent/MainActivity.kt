@@ -113,7 +113,7 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
             Box(Modifier.size(115.dp).background(Brush.radialGradient(listOf(Color.White, Ice, Electric)), CircleShape))
         }
         Spacer(Modifier.height(24.dp))
-        Text("Hello. I'm Astra.", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Deep)
+        Text("Hello. I'm Astra.", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Text("Your assistant is ready for a conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         Button(onClick = chat, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(18.dp)) {
@@ -126,7 +126,7 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
         }
         Spacer(Modifier.height(22.dp))
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(16.dp)) { Text("BUILD STATUS", color = Electric, fontWeight = FontWeight.Bold); Text("Local UI and database foundations. AI and automation connectors are not active yet.", color = Deep) }
+            Column(Modifier.padding(16.dp)) { Text("BUILD STATUS", color = Electric, fontWeight = FontWeight.Bold); Text("Local UI and database foundations. AI and automation connectors are not active yet.", color = MaterialTheme.colorScheme.onSurface) }
         }
     }
 }
@@ -134,7 +134,7 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
 @Composable
 fun Quick(title: String, subtitle: String, go: () -> Unit, modifier: Modifier) {
     Card(onClick = go, modifier = modifier.height(100.dp), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.Center) { Text(title, fontWeight = FontWeight.Bold, color = Deep); Text(subtitle, fontSize = 12.sp, color = Deep) }
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.Center) { Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface); Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface) }
     }
 }
 
@@ -175,7 +175,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         }
     }
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Text("Conversation", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Deep)
+        Text("Conversation", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Text("Prototype: messages are stored locally.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,7 +200,7 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     var title by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Task Center", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Deep)
+        Text("Task Center", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Row {
             TextField(value = title, onValueChange = { title = it }, modifier = Modifier.weight(1f), placeholder = { Text("Add a task") })
             IconButton(onClick = { if (title.isNotBlank()) { val value = title.trim(); title = ""; scope.launch { repo.addTask(value) } } }) { Icon(Icons.Default.Add, contentDescription = "Add") }
@@ -219,8 +219,8 @@ fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository) {
     var text by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Memory Center", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Deep)
-        Text("Notes saved here remain on this device.", color = Color.Gray)
+        Text("Memory Center", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text("Notes saved here remain on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row {
             TextField(value = text, onValueChange = { text = it }, modifier = Modifier.weight(1f), placeholder = { Text("Write a memory") })
             IconButton(onClick = { if (text.isNotBlank()) { val value = text.trim(); text = ""; scope.launch { repo.saveMemory(value) } } }) { Icon(Icons.Default.Add, contentDescription = "Save") }
@@ -237,8 +237,8 @@ fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository) {
 @Composable
 fun ToolsScreen() {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Tool Hub", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Deep)
-        Text("Tool integrations are being built and will require explicit permissions.", color = Color.Gray)
+        Text("Tool Hub", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text("Tool integrations are being built and will require explicit permissions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         listOf("Web research", "File workspace", "Android actions", "Project builder", "YouTube research").forEach {
             ListItem(headlineContent = { Text(it) }, supportingContent = { Text("Not connected yet") }, leadingContent = { Icon(Icons.Default.Extension, contentDescription = null, tint = Electric) })
         }
@@ -248,8 +248,8 @@ fun ToolsScreen() {
 @Composable
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Deep)
+        Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         ListItem(headlineContent = { Text("Dark appearance") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
-        Text("AI providers, API credential storage, wake phrase, accessibility permissions, backup and privacy controls will be implemented in later verified stages.", color = Color.Gray)
+        Text("AI providers, API credential storage, wake phrase, accessibility permissions, backup and privacy controls will be implemented in later verified stages.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
