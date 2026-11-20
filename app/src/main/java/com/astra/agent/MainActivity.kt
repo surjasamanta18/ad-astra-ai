@@ -33,6 +33,7 @@ import com.astra.agent.data.*
 import com.astra.agent.automation.AstraAccessibilityService
 import java.util.Locale
 import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 
 private val Electric = Color(0xFF007BFF)
 private val Deep = Color(0xFF0A254A)
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val repo = AstraRepository(AstraDatabase.get(this).dao(), this)
+        lifecycleScope.launch { repo.recoverInterruptedSessions() }
         setContent {
             AstraShell(repo) { text ->
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "astra")
