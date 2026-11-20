@@ -1,6 +1,8 @@
 package com.astra.agent.data
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 @Entity(tableName="messages") data class MessageEntity(@PrimaryKey(autoGenerate=true) val id:Long=0,val text:String,val isUser:Boolean,val createdAt:Long=System.currentTimeMillis())
 @Entity(tableName="tasks") data class TaskEntity(@PrimaryKey(autoGenerate=true) val id:Long=0,val title:String,val status:String="queued",val createdAt:Long=System.currentTimeMillis())
