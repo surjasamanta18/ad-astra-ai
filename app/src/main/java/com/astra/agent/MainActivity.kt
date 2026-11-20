@@ -2,6 +2,8 @@ package com.astra.agent
 
 import android.Manifest
 import android.content.Intent
+import android.provider.Settings
+import android.content.Context
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -264,8 +266,18 @@ fun ToolsScreen() {
 
 @Composable
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize()) {
         ListItem(headlineContent = { Text("Dark appearance") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
         AIProviderSettings()
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Screen awareness", fontWeight = FontWeight.Bold)
+                Text("Enable Ad Astra's accessibility service manually in Android settings. It currently provides an observation foundation only; it does not automate actions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }
+            }
+        }
     }
 }
