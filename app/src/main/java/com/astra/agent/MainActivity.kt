@@ -201,6 +201,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     }
     if (planBusy) AlertDialog(onDismissRequest = {}, title = { Text("Preparing plan") }, text = { Text("Ad Astra is creating and validating a structured plan…") }, confirmButton = {})
     planError?.let { err -> AlertDialog(onDismissRequest = { planError = null }, title = { Text("Plan failed") }, text = { Text(err) }, confirmButton = { TextButton(onClick = { planError = null }) { Text("OK") } }) }
+    executionResult?.let { result -> AlertDialog(onDismissRequest = { executionResult = null }, title = { Text("Execution result") }, text = { Text(result) }, confirmButton = { TextButton(onClick = { executionResult = null }) { Text("OK") } }) }
     planJson?.let { json ->
         val plan = try { com.astra.agent.core.ExecutablePlanParser.parse(json) } catch (_: Exception) { null }
         AlertDialog(onDismissRequest = { if (!executionBusy) planJson = null },
