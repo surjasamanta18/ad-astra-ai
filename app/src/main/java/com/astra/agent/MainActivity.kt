@@ -203,7 +203,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         val plan = try { com.astra.agent.core.ExecutablePlanParser.parse(json) } catch (_: Exception) { null }
         AlertDialog(onDismissRequest = { planJson = null },
             title = { Text("Review plan") },
-            text = { Column { Text(plan?.summary ?: "Invalid plan"); Spacer(Modifier.height(8.dp)); plan?.steps?.forEachIndexed { i, step -> Text("${i+1}. ${step.title}"); Spacer(Modifier.height(4.dp) } } },
+            text = { Column { Text(plan?.summary ?: "Invalid plan"); Spacer(Modifier.height(8.dp)); plan?.steps?.forEachIndexed { i, step -> Text("${i+1}. ${step.title}"); Spacer(Modifier.height(4.dp)) } } },
             confirmButton = { TextButton(onClick = { scope.launch { val result = repo.executeStructuredPlan(json, true); planJson = null; speak(result.message) } }) { Text("Approve & execute") } },
             dismissButton = { TextButton(onClick = { planJson = null }) { Text("Cancel") } })
     }
