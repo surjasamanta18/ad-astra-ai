@@ -50,4 +50,47 @@ class AgentPolicyTest {
             )
         )
     }
+
+    @Test
+    fun blankStepIdsAreRejected() {
+        val plan = AgentPlan(
+            summary = "Missing step identifier",
+            steps = listOf(PlannedStep("  ", "A valid description", "task_manager"))
+        )
+        assertFalse(AgentPolicy.validatePlan(plan))
+    }
+
+    @Test
+    fun planAndStepApprovalRulesAreEnforced() {
+        val readOnlyStep = PlannedStep("read", "Search the web", "web_search", requiresApproval = false)
+        val readOnlyPlan = AgentPlan("Read-only plan", listOf(readOnlyStep), approvalRequired = true)
+        assertTrue(AgentPolicy.canExecute(readOnlyStep, readOnlyPlan, approved = false))
+
+        val writeStep = PlannedStep("write", "Save a memory", "memory_save", requiresApproval = false)
+        val writePlan = AgentPlan("Write plan", listOf(writeStep), approvalRequired = false)
+        assertFalse(AgentPolicy.canExecute(writeStep, writePlan, approved = false))
+        assertTrue(AgentPolicy.canExecute(writeStep, writePlan, approved = true))
+
+        val additionallyConfirmedStep = PlannedStep(
+            "confirm-read",
+            "Search with an extra confirmation",
+            "web_search",
+            requiresApproval = true
+        )
+        val additionallyConfirmedPlan = AgentPlan(
+            "Confirmed read plan",
+            listOf(additionallyConfirmedStep),
+            approvalRequired = true
+        )
+        assertFalse(AgentPolicy.canExecute(additionallyConfirmedStep, additionallyConfirmedPlan, approved = false))
+        assertTrue(AgentPolicy.canExecute(additionallyConfirmedStep, additionallyConfirmedPlan, approved = true))
+    }
+
+    @Test
+    fun stepMustBelongToValidatedPlan() {
+        val plannedStep = PlannedStep("1", "Search", "web_search", requiresApproval = false)
+        val plan = AgentPlan("Valid plan", listOf(plannedStep), approvalRequired = false)
+        val unrelatedStep = PlannedStep("2", "Different step", "web_search", requiresApproval = false)
+        assertFalse(AgentPolicy.canExecute(unrelatedStep, plan, approved = true))
+    }
 }
