@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.astra.agent.data.*
+import com.astra.agent.automation.AstraAccessibilityService
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -143,6 +144,7 @@ fun Quick(title: String, subtitle: String, go: () -> Unit, modifier: Modifier) {
 @Composable
 fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
+    var screenContextNotice by remember { mutableStateOf<String?>(null) }
     var speechError by remember { mutableStateOf<String?>(null) }
     var planJson by remember { mutableStateOf<String?>(null) }
     var planBusy by remember { mutableStateOf(false) }
@@ -185,6 +187,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         Text("Conversation", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Text("AI chat uses your configured provider; conversation history is stored locally.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        screenContextNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start) {
@@ -196,6 +199,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
+            IconButton(onClick = { val snapshot = AstraAccessibilityService.requestSnapshot(); input = (input + "\\n\\n[Screen context — review before sending]\\n" + snapshot).trim(); screenContextNotice = "Snapshot added to message. Review it before sending; nothing was sent automatically." }) { Icon(Icons.Default.Visibility, contentDescription = "Read visible screen", tint = Electric) }
             TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Astra…") }, maxLines = 4)
             IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
             IconButton(enabled = input.isNotBlank() && !planBusy, onClick = { val value = input.trim(); input = ""; planBusy = true; planError = null; scope.launch { try { planJson = repo.proposeStructuredPlan(value) } catch (e: Exception) { planError = e.message ?: "Plan generation failed." } finally { planBusy = false } } }) { Icon(Icons.Default.Assignment, contentDescription = "Generate executable plan", tint = Electric) }
