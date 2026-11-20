@@ -60,7 +60,7 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
  suspend fun proposeStructuredPlan(text: String): String {
   val goal = AgentPlanning.goal(text)
   val (model, client) = provider()
-  val prompt = "Convert the user's goal into JSON only, no markdown. Schema: {\\"summary\\":\\"short summary\\",\\"steps\\":[{\\"id\\":\\"step-1\\",\\"title\\":\\"task title\\",\\"kind\\":\\"create_local_task\\"}]}. Only create_local_task actions are supported. Break the goal into useful local tasks. 1 to 10 steps, titles max 200 chars and summary max 500. Do not propose external or device actions."
+  val prompt = """Convert the user's goal into JSON only, no markdown. Schema: {"summary":"short summary","steps":[{"id":"step-1","title":"task title","kind":"create_local_task"}]}. Only create_local_task actions are supported. Break the goal into useful local tasks. 1 to 10 steps, titles max 200 chars and summary max 500. Do not propose external or device actions."""
   val raw = client.complete(AICompletionRequest(model, listOf(AIMessage("system", prompt), AIMessage("user", goal)), maxTokens=700)).text.trim()
   val plan = ExecutablePlanParser.parse(raw)
   return org.json.JSONObject().put("summary", plan.summary).put("steps", org.json.JSONArray().apply {
