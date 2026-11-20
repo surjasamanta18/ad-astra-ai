@@ -1,0 +1,3 @@
+<resources>
+    <string name="astra_accessibility_description">Ad Astra screen awareness. When enabled by you in Android Accessibility settings, this service can inspect non-sensitive visible UI text. It does not perform actions.</string>
+</resources>
