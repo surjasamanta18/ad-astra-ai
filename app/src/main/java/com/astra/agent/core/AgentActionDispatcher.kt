@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.astra.agent.data.AstraRepository
 import com.astra.agent.automation.AstraAccessibilityService
+import kotlinx.coroutines.delay
 
 /** Dispatches validated actions; external navigation requires explicit approval. */
 class AgentActionDispatcher(
@@ -18,11 +19,11 @@ class AgentActionDispatcher(
         return when (val action = request.action) {
             is AgentAction.ClickVisibleLabel -> {
                 if (!approved) return "Not executed: approval required before clicking."
-                reportAttempt(AstraAccessibilityService.performApprovedClick(action.label))
+                observeAction { AstraAccessibilityService.performApprovedClick(action.label) }
             }
             is AgentAction.ScrollWindow -> {
                 if (!approved) return "Not executed: approval required before scrolling."
-                reportAttempt(AstraAccessibilityService.performApprovedScroll(action.forward))
+                observeAction { AstraAccessibilityService.performApprovedScroll(action.forward) }
             }
             is AgentAction.OpenWebPage -> {
                 if (!approved) return "Not executed: approval required before opening a link."
@@ -40,15 +41,32 @@ class AgentActionDispatcher(
         }
     }
 
-    /** Accessibility responses describe an attempted action, not independently verified screen state. */
+    /** Compares ephemeral fingerprints before/after; detects change only, not task success. */
+    private suspend fun observeAction(action: () -> String): String {
+        val before = AstraAccessibilityService.observationFingerprint()
+        val result = action()
+        if (!result.startsWith("Clicked", ignoreCase = true) &&
+            !result.startsWith("Scroll action", ignoreCase = true)) return reportAttempt(result)
+        delay(500)
+        val after = AstraAccessibilityService.observationFingerprint()
+        val observation = when {
+            before == null || after == null -> "OBSERVATION_UNAVAILABLE"
+            before == after -> "NO_SCREEN_CHANGE_DETECTED"
+            else -> "SCREEN_CHANGE_DETECTED"
+        }
+        return reportAttempt(result) + " | " + observation +
+            ": bounded screen observation compared; intended outcome is not confirmed."
+    }
+
+    /** Accessibility responses describe attempted actions and observation, not task success. */
     private fun reportAttempt(message: String): String = when {
         message.contains("disconnected", ignoreCase = true) -> "Failed: accessibility service is disconnected."
         message.contains("not found", ignoreCase = true) -> "Failed: visible label was not found."
         message.contains("rejected", ignoreCase = true) -> "Failed: Android rejected the action."
         message.contains("No active window", ignoreCase = true) -> "Failed: no active window."
         message.contains("approval required", ignoreCase = true) -> "Not executed: approval required."
-        message.startsWith("Clicked", ignoreCase = true) -> "ACTION_ACCEPTED: Android accepted the click request; OUTCOME_UNVERIFIED: no follow-up observation confirmed the result."
-        message.startsWith("Scroll action", ignoreCase = true) -> "ACTION_ACCEPTED: Android accepted the scroll request; OUTCOME_UNVERIFIED: no follow-up observation confirmed the result."
+        message.startsWith("Clicked", ignoreCase = true) -> "ACTION_ACCEPTED: Android accepted the click request; "
+        message.startsWith("Scroll action", ignoreCase = true) -> "ACTION_ACCEPTED: Android accepted the scroll request; "
         else -> "OUTCOME_UNCERTAIN: $message"
     }
 }
