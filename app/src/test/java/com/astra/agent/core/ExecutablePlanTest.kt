@@ -3,7 +3,10 @@ package com.astra.agent.core
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class ExecutablePlanTest {
     @Test fun parsesBoundedTaskPlan() {
         val plan = ExecutablePlanParser.parse("""{"summary":"Save reminders","steps":[{"id":"a","title":"Buy notebook"}]}""")
