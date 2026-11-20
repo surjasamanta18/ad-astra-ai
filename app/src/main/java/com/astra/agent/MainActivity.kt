@@ -118,7 +118,7 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
 
 @Composable
 fun Quick(title: String, subtitle: String, go: () -> Unit, modifier: Modifier) {
-    Card(modifier.height(100.dp), onClick = go, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Ice)) {
+    Card(onClick = go, modifier = modifier.height(100.dp), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Ice)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.Center) { Text(title, fontWeight = FontWeight.Bold, color = Deep); Text(subtitle, fontSize = 12.sp, color = Deep) }
     }
 }
