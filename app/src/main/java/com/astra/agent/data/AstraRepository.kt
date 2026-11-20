@@ -7,6 +7,9 @@ import com.astra.agent.core.AgentPlanning
 import com.astra.agent.core.OpenAICompatibleConfig
 import com.astra.agent.core.OpenAICompatibleProvider
 import com.astra.agent.core.SecureCredentialStore
+import com.astra.agent.core.ExecutablePlanParser
+import com.astra.agent.core.ApprovedPlanExecutor
+import com.astra.agent.core.ExecutionResult
 import kotlinx.coroutines.flow.Flow
 
 class AstraRepository(private val dao: AstraDao, private val context: Context) {
@@ -52,6 +55,11 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
   }
   dao.addMessage(MessageEntity(text=result,isUser=false))
   return result
+ }
+ /** Parse a bounded plan and execute only the fixed task action after explicit approval. */
+ suspend fun executeStructuredPlan(json:String, approved:Boolean):ExecutionResult {
+  val plan=ExecutablePlanParser.parse(json)
+  return ApprovedPlanExecutor().execute(plan,approved) { title -> addTask(title) }
  }
  suspend fun clearChat()=dao.clearMessages()
  suspend fun addTask(title:String){ val cleaned=title.trim(); require(cleaned.isNotEmpty()){"Task title must not be blank"}; dao.addTask(TaskEntity(title=cleaned)) }
