@@ -33,21 +33,38 @@ object ExecutablePlanParser {
     }
 }
 
-/** Executes only this fixed, local task action; caller must explicitly approve the plan. */
+/** Step-level progress records for bounded local execution. */
+enum class StepExecutionStatus { PENDING, RUNNING, COMPLETED, FAILED }
+data class StepExecutionRecord(val stepId: String, val title: String, val status: StepExecutionStatus, val detail: String = "")
+data class ExecutionResult(val success: Boolean, val completedSteps: Int, val message: String, val records: List<StepExecutionRecord> = emptyList())
+
+/** Executes only the fixed local task action; approval is required and cancellation propagates. */
 class ApprovedPlanExecutor {
-    suspend fun execute(plan: ExecutablePlan, approved: Boolean, createTask: suspend (String) -> Unit): ExecutionResult {
+    suspend fun execute(
+        plan: ExecutablePlan,
+        approved: Boolean,
+        createTask: suspend (String) -> Unit,
+        onStepUpdate: (StepExecutionRecord) -> Unit = {}
+    ): ExecutionResult {
         if (!approved) return ExecutionResult(false, 0, "Approval is required before execution.")
         var completed = 0
+        val records = mutableListOf<StepExecutionRecord>()
+        fun publish(record: StepExecutionRecord) { records.add(record); onStepUpdate(record) }
         try {
             for (step in plan.steps) {
                 require(step.kind == "create_local_task") { "Unsupported action." }
+                publish(StepExecutionRecord(step.id, step.title, StepExecutionStatus.RUNNING, "Creating local task"))
                 createTask(step.title)
                 completed++
+                publish(StepExecutionRecord(step.id, step.title, StepExecutionStatus.COMPLETED, "Saved locally"))
             }
-            return ExecutionResult(true, completed, "Completed: saved $completed local task(s).")
+            return ExecutionResult(true, completed, "Completed: saved $completed local task(s).", records.toList())
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            return ExecutionResult(false, completed, "Stopped after $completed task(s): ${e.message ?: "execution error"}.")
+            val current = plan.steps.getOrNull(completed)
+            if (current != null) publish(StepExecutionRecord(current.id, current.title, StepExecutionStatus.FAILED, e.message ?: "Execution error"))
+            return ExecutionResult(false, completed, "Stopped after $completed task(s): " + (e.message ?: "execution error") + ".", records.toList())
         }
     }
 }
-data class ExecutionResult(val success: Boolean, val completedSteps: Int, val message: String)
