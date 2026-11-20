@@ -190,7 +190,8 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
             TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Astra…") }, maxLines = 4)
-            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }\n            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.planGoal(value)) } } }) { Icon(Icons.Default.Assignment, contentDescription = "Plan goal", tint = Electric) }
+            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
+            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.planGoal(value)) } } }) { Icon(Icons.Default.Assignment, contentDescription = "Plan goal", tint = Electric) }
         }
     }
 }
