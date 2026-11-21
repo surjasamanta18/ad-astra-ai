@@ -79,11 +79,11 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Electric) else lightColorScheme(primary = Electric)) {
+    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Electric, secondary = Color(0xFF66B2FF)) else lightColorScheme(primary = Electric, secondary = Color(0xFF66B2FF), background = Color(0xFFF5F9FF))) {
         Scaffold(bottomBar = {
-            NavigationBar {
-                val labels = listOf("Home", "Chat", "Tasks", "Memory", "Tools", "Settings")
-                val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Bookmark, Icons.Default.Build, Icons.Default.Settings)
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                val labels = listOf("Home", "Chat", "Activity", "Settings")
+                val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Settings)
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(selected = tab == index, onClick = { tab = index },
                         icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label) })
@@ -94,12 +94,28 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                 when (tab) {
                     0 -> HomeScreen({ tab = 1 }, { tab = 2 }, { tab = 3 })
                     1 -> ChatScreen(messages, repo, speak)
-                    2 -> TaskScreen(tasks, repo)
-                    3 -> MemoryScreen(memories, repo)
-                    4 -> ToolsScreen(repo)
+                    2 -> ActivityScreen(tasks, memories, repo)
                     else -> SettingsScreen(dark) { dark = it }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ActivityScreen(tasks: List<TaskEntity>, memories: List<MemoryEntity>, repo: AstraRepository) {
+    var section by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Text("Activity", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        TabRow(selectedTabIndex = section) {
+            listOf("Tasks", "Memory", "Tools").forEachIndexed { i, label ->
+                Tab(selected = section == i, onClick = { section = i }, text = { Text(label) })
+            }
+        }
+        when (section) {
+            0 -> TaskScreen(tasks, repo)
+            1 -> MemoryScreen(memories, repo)
+            else -> ToolsScreen(repo)
         }
     }
 }
