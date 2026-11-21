@@ -10,43 +10,55 @@ class AstraAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
-    /** Exact-label click only after approval; searches bounded clickable ancestors and refuses ambiguous matches. */
+    /** Matcher-backed exact-label click. Approval, visibility and ambiguity are checked before execution. */
     fun clickVisibleLabel(label: String, approved: Boolean): String {
         if (!approved) return "Approval required."
         val target = label.trim().take(120)
         if (target.isBlank()) return "A visible label is required."
         val root = rootInActiveWindow ?: return "No active window."
         return try {
-            val matches = root.findAccessibilityNodeInfosByText(target) ?: return "Label not found."
-            val candidates = mutableMapOf<String, AccessibilityNodeInfo>()
+            val candidates = collectClickableLabelNodes(root, target)
             try {
-                for (match in matches) {
-                    var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(match)
-                    var depth = 0
-                    while (current != null && depth <= 5) {
-                        val parent = current.parent
-                        if (current.isVisibleToUser && current.isClickable && !current.isPassword && !current.isEditable) {
-                            val signature = nodeSignature(current)
-                            if (!candidates.containsKey(signature)) candidates[signature] = AccessibilityNodeInfo.obtain(current)
-                            current.recycle()
-                            break
-                        }
-                        current.recycle()
-                        current = parent
-                        depth++
+                val observed = candidates.map { node ->
+                    ObservedTarget(label = node.text?.toString() ?: node.contentDescription?.toString().orEmpty(),
+                        visible = node.isVisibleToUser, clickable = node.isClickable,
+                        editable = node.isEditable, password = node.isPassword)
+                }
+                when (val match = ScreenTargetMatcher.exactLabel(observed, target)) {
+                    TargetMatch.NotFound -> "Label not found or no clickable target."
+                    TargetMatch.Ambiguous -> "Ambiguous label: multiple clickable targets found."
+                    TargetMatch.UnsafeTarget -> "Unsafe editable or password target refused."
+                    is TargetMatch.Unique -> {
+                        val index = observed.indexOf(match.target)
+                        if (index < 0 || index >= candidates.size) "Target mapping failed safely."
+                        else if (candidates[index].performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                            "Clicked approved visible label."
+                        else "Click was rejected by Android."
                     }
-                    current?.recycle()
                 }
-                when {
-                    candidates.isEmpty() -> "No safe clickable match for that label."
-                    candidates.size > 1 -> "Ambiguous label: multiple clickable targets found."
-                    else -> candidates.values.first().let { if (it.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Clicked approved visible label." else "Click was rejected by Android." }
-                }
-            } finally {
-                candidates.values.forEach { it.recycle() }
-                matches.forEach { it.recycle() }
-            }
+            } finally { candidates.forEach { it.recycle() } }
         } finally { root.recycle() }
+    }
+
+    /** Collect a bounded set of exact-label clickable nodes and deduplicate ancestor representations. */
+    private fun collectClickableLabelNodes(root: AccessibilityNodeInfo, label: String): MutableList<AccessibilityNodeInfo> {
+        val nodes = mutableListOf<AccessibilityNodeInfo>()
+        val seen = mutableSetOf<String>()
+        fun visit(node: AccessibilityNodeInfo, depth: Int, budget: Int) {
+            if (budget <= 0 || depth > 8 || nodes.size >= 200) return
+            val nodeLabel = (node.text?.toString() ?: node.contentDescription?.toString().orEmpty()).trim()
+            if (node.isVisibleToUser && node.isClickable && !node.isEditable && !node.isPassword &&
+                nodeLabel.equals(label, ignoreCase = true)) {
+                val sig = nodeSignature(node)
+                if (seen.add(sig)) nodes.add(AccessibilityNodeInfo.obtain(node))
+            }
+            for (i in 0 until minOf(node.childCount, budget, 20)) {
+                val child = node.getChild(i) ?: continue
+                try { visit(child, depth + 1, budget - i - 1) } finally { child.recycle() }
+            }
+        }
+        visit(root, 0, 200)
+        return nodes
     }
 
     /** Performs exactly one scroll action on a visible scrollable node after approval. */
