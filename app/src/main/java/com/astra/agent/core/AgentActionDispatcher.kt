@@ -12,21 +12,12 @@ class AgentActionDispatcher(
     private val repository: AstraRepository
 ) {
     suspend fun dispatch(request: ActionRequest, approved: Boolean): String {
-        val risk = AgentActionPolicy.validate(request.action)
-        if ((request.requiresConfirmation || AgentActionPolicy.confirmationRequired(risk)) && !approved) {
-            return "Not executed: approval required."
-        }
+        val blocked = BoundedActionController.preflight(request, approved)
+        if (blocked != null) return blocked
         return when (val action = request.action) {
-            is AgentAction.ClickVisibleLabel -> {
-                if (!approved) return "Not executed: approval required before clicking."
-                observeAction { AstraAccessibilityService.performApprovedClick(action.label) }
-            }
-            is AgentAction.ScrollWindow -> {
-                if (!approved) return "Not executed: approval required before scrolling."
-                observeAction { AstraAccessibilityService.performApprovedScroll(action.forward) }
-            }
+            is AgentAction.ClickVisibleLabel -> observeAction { AstraAccessibilityService.performApprovedClick(action.label) }
+            is AgentAction.ScrollWindow -> observeAction { AstraAccessibilityService.performApprovedScroll(action.forward) }
             is AgentAction.OpenWebPage -> {
-                if (!approved) return "Not executed: approval required before opening a link."
                 val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(action.url.trim()))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 val resolver = intent.resolveActivity(context.packageManager)
@@ -41,7 +32,7 @@ class AgentActionDispatcher(
         }
     }
 
-    /** Compares ephemeral fingerprints before/after; detects change only, not task success. */
+    /** Fingerprints compare change only; they do not prove task success. */
     private suspend fun observeAction(action: () -> String): String {
         val before = AstraAccessibilityService.observationFingerprint()
         val result = action()
@@ -58,7 +49,6 @@ class AgentActionDispatcher(
             ": bounded screen observation compared; intended outcome is not confirmed."
     }
 
-    /** Accessibility responses describe attempted actions and observation, not task success. */
     private fun reportAttempt(message: String): String = when {
         message.contains("disconnected", ignoreCase = true) -> "Failed: accessibility service is disconnected."
         message.contains("not found", ignoreCase = true) -> "Failed: visible label was not found."
