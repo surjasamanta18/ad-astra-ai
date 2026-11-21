@@ -16,6 +16,9 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
  val tasks: Flow<List<TaskEntity>> = dao.tasks()
  val memories: Flow<List<MemoryEntity>> = dao.memories()
 
+ /** Startup recovery is conservative: mark stale running sessions interrupted; never replay them. */
+ suspend fun recoverInterruptedSessions() { dao.markRunningSessionsInterrupted(System.currentTimeMillis()) }
+
  private fun provider(): Pair<String, OpenAICompatibleProvider> {
   val prefs=context.applicationContext.getSharedPreferences("astra_ai_settings",Context.MODE_PRIVATE)
   val endpoint=prefs.getString("endpoint","https://api.openai.com/v1/chat/completions").orEmpty().trim()
