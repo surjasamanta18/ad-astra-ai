@@ -337,12 +337,24 @@ fun ToolsScreen(repo: AstraRepository) {
 }
 
 @Composable
+fun WakeListeningControls() {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Wake listening", fontWeight = FontWeight.Bold)
+            Text("Always-on wake detection is not available yet. This foundation has been paused until microphone permission handling, microphone foreground-service rules, and real wake-word detection are implemented and tested.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Microphone is not running.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize()) {
         ListItem(headlineContent = { Text("Dark appearance") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
         AIProviderSettings()
         Spacer(Modifier.height(8.dp))
+        WakeListeningControls()
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Screen awareness", fontWeight = FontWeight.Bold)
