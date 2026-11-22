@@ -356,12 +356,10 @@ fun WakeListeningControls() {
         }
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && pendingStart) {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        } else {
-            pendingStart = false
-            com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.STOPPED, "Notification permission denied - session not started")
-        }
+        // Notification authorization is independent: microphone capture can start even if
+        // Android prevents the session notification from being shown.
+        if (pendingStart) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        else if (!granted) pendingStart = false
     }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -369,8 +367,7 @@ fun WakeListeningControls() {
             Text("Explicit, visible capture only. Audio samples are discarded; this does not detect 'Hey Ad Astra'. Stop using this button or the notification.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(listeningState.message, color = if (listeningState.status == com.astra.agent.voice.ListeningSessionStatus.ACTIVE) Electric else MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
-                enabled = listeningState.status != com.astra.agent.voice.ListeningSessionStatus.ACTIVE &&
-                    listeningState.status != com.astra.agent.voice.ListeningSessionStatus.STARTING,
+                enabled = listeningState.canStart,
                 onClick = {
                     pendingStart = true
                     if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -382,11 +379,12 @@ fun WakeListeningControls() {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Start visible session") }
             OutlinedButton(
-                enabled = listeningState.status == com.astra.agent.voice.ListeningSessionStatus.ACTIVE ||
-                    listeningState.status == com.astra.agent.voice.ListeningSessionStatus.STARTING,
+                enabled = listeningState.canStop,
                 onClick = {
-                    context.stopService(Intent(context, com.astra.agent.voice.AstraListeningService::class.java))
-                    com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.STOPPED, "Microphone session stopped")
+                    context.startService(
+                        Intent(context, com.astra.agent.voice.AstraListeningService::class.java)
+                            .setAction(com.astra.agent.voice.AstraListeningService.ACTION_STOP)
+                    )
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Stop session") }

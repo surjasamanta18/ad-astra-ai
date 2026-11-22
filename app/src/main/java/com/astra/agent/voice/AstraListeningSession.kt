@@ -16,18 +16,72 @@ enum class ListeningSessionStatus {
 data class ListeningSessionState(
     val status: ListeningSessionStatus = ListeningSessionStatus.OFF,
     val message: String = "Microphone is off",
-)
+) {
+    val canStart: Boolean
+        get() = status != ListeningSessionStatus.STARTING &&
+            status != ListeningSessionStatus.ACTIVE
+
+    val canStop: Boolean
+        get() = status == ListeningSessionStatus.STARTING ||
+            status == ListeningSessionStatus.ACTIVE
+}
 
 object AstraListeningSession {
     private val mutableState = MutableStateFlow(ListeningSessionState())
     val state: StateFlow<ListeningSessionState> = mutableState.asStateFlow()
+    private val lock = Any()
+
+    fun startRequested(): Boolean = synchronized(lock) {
+        if (mutableState.value.status == ListeningSessionStatus.ACTIVE ||
+            mutableState.value.status == ListeningSessionStatus.STARTING
+        ) {
+            false
+        } else {
+            mutableState.value = ListeningSessionState(
+                ListeningSessionStatus.STARTING,
+                "Starting visible microphone session",
+            )
+            true
+        }
+    }
+
+    fun active() {
+        synchronized(lock) {
+            mutableState.value = ListeningSessionState(
+                ListeningSessionStatus.ACTIVE,
+                "Microphone active - samples are discarded",
+            )
+        }
+    }
+
+    fun permissionDenied(message: String) {
+        update(ListeningSessionStatus.PERMISSION_DENIED, message)
+    }
 
     fun update(status: ListeningSessionStatus, message: String) {
-        mutableState.value = ListeningSessionState(status, message)
+        synchronized(lock) {
+            mutableState.value = ListeningSessionState(status, message)
+        }
+    }
+
+    fun stopped(message: String) {
+        synchronized(lock) {
+            if (mutableState.value.status != ListeningSessionStatus.FAILED &&
+                mutableState.value.status != ListeningSessionStatus.PERMISSION_DENIED
+            ) {
+                mutableState.value = ListeningSessionState(ListeningSessionStatus.STOPPED, message)
+            }
+        }
+    }
+
+    fun failed(message: String) {
+        update(ListeningSessionStatus.FAILED, message)
     }
 
     fun reset() {
-        mutableState.value = ListeningSessionState()
+        synchronized(lock) {
+            mutableState.value = ListeningSessionState()
+        }
     }
 }
 

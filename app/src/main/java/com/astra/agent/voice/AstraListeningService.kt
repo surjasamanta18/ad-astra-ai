@@ -17,6 +17,8 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -26,7 +28,10 @@ import androidx.core.content.ContextCompat
  * uploaded, or interpreted. Wake-word detection is not implemented here.
  */
 class AstraListeningService : Service() {
+    private val lifecycleLock = Any()
+    @Volatile private var stopping = false
     @Volatile private var running = false
+    @Volatile private var audioFocusHeld = false
     private var recorder: AudioRecord? = null
     private var captureThread: Thread? = null
     private var audioManager: AudioManager? = null
@@ -37,34 +42,37 @@ class AstraListeningService : Service() {
             focus == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
             focus == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
         ) {
-            stopCapture()
-            AstraListeningSession.update(ListeningSessionStatus.STOPPED, "Stopped because another app interrupted audio")
-            stopSelf()
+            Handler(Looper.getMainLooper()).post {
+                stopCapture(ListeningSessionStatus.STOPPED, "Stopped because another app interrupted audio")
+            }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopCapture()
-            AstraListeningSession.update(ListeningSessionStatus.STOPPED, "Microphone session stopped")
-            stopSelf()
+            stopCapture(ListeningSessionStatus.STOPPED, "Microphone session stopped")
             return START_NOT_STICKY
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            AstraListeningSession.update(ListeningSessionStatus.PERMISSION_DENIED, "Permission denied - microphone remains off")
+            AstraListeningSession.permissionDenied("Permission denied - microphone remains off")
+            stopCapture(ListeningSessionStatus.PERMISSION_DENIED, "Permission denied - microphone remains off")
             stopSelf()
             return START_NOT_STICKY
         }
-        AstraListeningSession.update(ListeningSessionStatus.STARTING, "Starting visible microphone session")
+        synchronized(lifecycleLock) {
+            if (stopping || running || captureThread?.isAlive == true) return START_NOT_STICKY
+        }
+        if (!AstraListeningSession.startRequested()) return START_NOT_STICKY
         try {
             createChannel()
             startForegroundCompat(buildNotification())
-            if (!requestAudioFocus()) throw IllegalStateException("Audio focus unavailable")
-            startCapture()
+            synchronized(lifecycleLock) {
+                if (stopping) return START_NOT_STICKY
+                if (!requestAudioFocus()) throw IllegalStateException("Audio focus unavailable")
+                startCapture()
+            }
         } catch (error: Exception) {
-            stopCapture()
-            AstraListeningSession.update(ListeningSessionStatus.FAILED, "Unable to start: ${error.message ?: "unknown error"}")
-            stopSelf()
+            stopCapture(ListeningSessionStatus.FAILED, "Unable to start: ${error.message ?: "unknown error"}")
         }
         return START_NOT_STICKY
     }
@@ -91,7 +99,7 @@ class AstraListeningService : Service() {
         try {
             audio.startRecording()
             running = true
-            AstraListeningSession.update(ListeningSessionStatus.ACTIVE, "Microphone active - samples are discarded")
+            AstraListeningSession.active()
             captureThread = Thread({
                 Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
                 val buffer = ShortArray(size / 2)
@@ -99,7 +107,9 @@ class AstraListeningService : Service() {
                     while (running) {
                         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                             running = false
-                            AstraListeningSession.update(ListeningSessionStatus.PERMISSION_DENIED, "Permission revoked - microphone stopped")
+                            Handler(Looper.getMainLooper()).post {
+                                stopCapture(ListeningSessionStatus.PERMISSION_DENIED, "Permission revoked - microphone stopped")
+                            }
                             break
                         }
                         val count = audio.read(buffer, 0, buffer.size)
@@ -107,7 +117,17 @@ class AstraListeningService : Service() {
                             if (count < 0) {
                                 if (running) {
                                     running = false
-                                    AstraListeningSession.update(ListeningSessionStatus.FAILED, "Microphone capture failed")
+                                    Handler(Looper.getMainLooper()).post {
+                                        val terminalStatus = captureTerminalStatus()
+                                        stopCapture(
+                                            terminalStatus,
+                                            captureTerminalMessage(
+                                                terminalStatus,
+                                                "Microphone capture failed",
+                                                "Permission revoked - microphone stopped",
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                             continue
@@ -117,10 +137,18 @@ class AstraListeningService : Service() {
                 } catch (_: Exception) {
                     if (running) {
                         running = false
-                        AstraListeningSession.update(ListeningSessionStatus.FAILED, "Microphone capture stopped")
+                        Handler(Looper.getMainLooper()).post {
+                            val terminalStatus = captureTerminalStatus()
+                            stopCapture(
+                                terminalStatus,
+                                captureTerminalMessage(
+                                    terminalStatus,
+                                    "Microphone capture stopped",
+                                    "Permission revoked - microphone stopped",
+                                ),
+                            )
+                        }
                     }
-                } finally {
-                    stopSelf()
                 }
             }, "AstraMicCapture").also { it.start() }
         } catch (error: Exception) {
@@ -132,7 +160,22 @@ class AstraListeningService : Service() {
         }
     }
 
+    private fun captureTerminalStatus(): ListeningSessionStatus =
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            ListeningSessionStatus.FAILED
+        } else {
+            ListeningSessionStatus.PERMISSION_DENIED
+        }
+
+    private fun captureTerminalMessage(
+        status: ListeningSessionStatus,
+        failureMessage: String,
+        permissionMessage: String,
+    ): String =
+        if (status == ListeningSessionStatus.PERMISSION_DENIED) permissionMessage else failureMessage
+
     private fun requestAudioFocus(): Boolean {
+        if (audioFocusHeld) return true
         val manager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         audioManager = manager
         val granted = if (Build.VERSION.SDK_INT >= 26) {
@@ -145,20 +188,29 @@ class AstraListeningService : Service() {
             @Suppress("DEPRECATION")
             manager.requestAudioFocus(audioFocusListener, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
+        audioFocusHeld = granted
         return granted
     }
 
-    private fun stopCapture() {
-        running = false
-        val audio = recorder
+    private fun stopCapture(status: ListeningSessionStatus, message: String) {
+        val (audio, thread) = synchronized(lifecycleLock) {
+            if (stopping) return
+            stopping = true
+            running = false
+            recorder to captureThread
+        }
+
+        when (status) {
+            ListeningSessionStatus.PERMISSION_DENIED -> AstraListeningSession.permissionDenied(message)
+            ListeningSessionStatus.FAILED -> AstraListeningSession.failed(message)
+            else -> AstraListeningSession.stopped(message)
+        }
+
         try { audio?.stop() } catch (_: Exception) {}
-        val thread = captureThread
         if (thread != null && thread !== Thread.currentThread()) {
-            try { thread.join(500) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            try { thread.join(1000) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
         }
         try { audio?.release() } catch (_: Exception) {}
-        recorder = null
-        captureThread = null
         val manager = audioManager
         if (manager != null) {
             if (Build.VERSION.SDK_INT >= 26) {
@@ -169,8 +221,17 @@ class AstraListeningService : Service() {
                 manager.abandonAudioFocus(audioFocusListener)
             }
             audioManager = null
+            audioFocusHeld = false
+        }
+        synchronized(lifecycleLock) {
+            recorder = null
+            if (thread == null || !thread.isAlive || thread === Thread.currentThread()) {
+                captureThread = null
+            }
+            stopping = false
         }
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+        stopSelf()
     }
 
     private fun createChannel() {
@@ -198,12 +259,7 @@ class AstraListeningService : Service() {
     }
 
     override fun onDestroy() {
-        stopCapture()
-        if (AstraListeningSession.state.value.status == ListeningSessionStatus.ACTIVE ||
-            AstraListeningSession.state.value.status == ListeningSessionStatus.STARTING
-        ) {
-            AstraListeningSession.update(ListeningSessionStatus.STOPPED, "Microphone session stopped")
-        }
+        stopCapture(ListeningSessionStatus.STOPPED, "Microphone session stopped")
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
