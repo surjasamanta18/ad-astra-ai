@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.content.Context
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -149,12 +150,15 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     var input by remember { mutableStateOf("") }
     var screenContextNotice by remember { mutableStateOf<String?>(null) }
     var speechError by remember { mutableStateOf<String?>(null) }
+    var voiceSessionStatus by remember { mutableStateOf("Ready — microphone is off") }
     var planJson by remember { mutableStateOf<String?>(null) }
     var planBusy by remember { mutableStateOf(false) }
     var planError by remember { mutableStateOf<String?>(null) }
     var executionBusy by remember { mutableStateOf(false) }
     var executionResult by remember { mutableStateOf<String?>(null) }
     var executionDetails by remember { mutableStateOf<List<com.astra.agent.core.StepExecutionRecord>>(emptyList()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val speechAvailable = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
     val scope = rememberCoroutineScope()
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
@@ -162,18 +166,22 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()
             if (recognizedText.isNullOrBlank()) {
+                voiceSessionStatus = "Session ended — no speech recognized"
                 speechError = "I couldn't recognize speech. Please try again."
             } else {
                 input = recognizedText
+                voiceSessionStatus = "Voice input captured — review text before sending"
                 speechError = null
             }
         } else {
+            voiceSessionStatus = "Session ended"
             speechError = "Speech input was cancelled or unavailable."
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
+        if (granted && speechAvailable) {
             try {
+                voiceSessionStatus = "Speech input opened — provider is handling microphone session"
                 speechLauncher.launch(
                     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -181,15 +189,22 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
                 )
                 speechError = null
             } catch (_: Exception) {
+                voiceSessionStatus = "Unable to start voice input"
                 speechError = "Speech recognition is unavailable on this device."
             }
+        } else if (!speechAvailable) {
+            voiceSessionStatus = "Unavailable"
+            speechError = "Speech recognition provider is unavailable. Voice input requires a compatible recognition app."
         } else {
+            voiceSessionStatus = "Permission denied — microphone remains off"
             speechError = "Microphone permission was denied."
         }
     }
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("Conversation", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Text("AI chat uses your configured provider; conversation history is stored locally.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(voiceSessionStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        if (!speechAvailable) Text("Speech recognition is unavailable on this device.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         screenContextNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,7 +217,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
+            IconButton(enabled = speechAvailable, onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
             IconButton(onClick = { val snapshot = AstraAccessibilityService.requestSnapshot(); input = (input + "\n\n[Screen context — review before sending]\n" + snapshot).trim(); screenContextNotice = "Snapshot added to message. Review it before sending; nothing was sent automatically." }) { Icon(Icons.Default.Visibility, contentDescription = "Read visible screen", tint = Electric) }
             TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Astra…") }, maxLines = 4)
             IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
