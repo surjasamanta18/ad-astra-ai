@@ -338,11 +338,26 @@ fun ToolsScreen(repo: AstraRepository) {
 
 @Composable
 fun WakeListeningControls() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var sessionState by remember { mutableStateOf("Microphone is off") }
+    var pendingStart by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && pendingStart) {
+            pendingStart = false
+            try {
+                val intent = Intent(context, com.astra.agent.voice.AstraListeningService::class.java)
+                if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+                sessionState = "Start requested — check notification for active session"
+            } catch (e: Exception) { sessionState = "Unable to start: ${e.message ?: "unknown error"}" }
+        } else { pendingStart = false; sessionState = "Permission denied — microphone remains off" }
+    }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Wake listening", fontWeight = FontWeight.Bold)
-            Text("Always-on wake detection is not available yet. This foundation has been paused until microphone permission handling, microphone foreground-service rules, and real wake-word detection are implemented and tested.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Microphone is not running.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Microphone session", fontWeight = FontWeight.Bold)
+            Text("Explicit, visible capture only. Audio samples are discarded; this does not detect ‘Hey Ad Astra’. Stop using the button or notification.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(sessionState, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { pendingStart = true; permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.fillMaxWidth()) { Text("Start visible session") }
+            OutlinedButton(onClick = { context.stopService(Intent(context, com.astra.agent.voice.AstraListeningService::class.java)); sessionState = "Stop requested" }, modifier = Modifier.fillMaxWidth()) { Text("Stop session") }
         }
     }
 }
