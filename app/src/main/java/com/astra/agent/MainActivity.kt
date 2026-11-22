@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.astra.agent.data.*
 import com.astra.agent.automation.AstraAccessibilityService
 import java.util.Locale
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val repo = AstraRepository(AstraDatabase.get(this).dao(), this)
+        lifecycleScope.launch { repo.markStaleRunsInterrupted() }
         setContent {
             AstraShell(repo) { text ->
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "astra")
