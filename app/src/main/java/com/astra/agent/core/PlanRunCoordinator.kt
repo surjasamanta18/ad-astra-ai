@@ -12,8 +12,8 @@ data class PlanRunSnapshot(
 )
 
 /**
- * Tracks run state without adding new action capabilities. Delegates to the fixed local-task
- * executor; model-produced plans remain data and approval remains a required boundary.
+ * Maintains a latest-state record for each step, emitting snapshots as sequential steps change.
+ * Plans remain bounded, data-only and approval-gated.
  */
 class PlanRunCoordinator(private val executor: ApprovedPlanExecutor = ApprovedPlanExecutor()) {
     suspend fun run(
@@ -22,6 +22,9 @@ class PlanRunCoordinator(private val executor: ApprovedPlanExecutor = ApprovedPl
         createTask: suspend (String) -> Unit,
         onSnapshot: (PlanRunSnapshot) -> Unit = {}
     ): PlanRunSnapshot {
+        require(plan.steps.size in 1..10) { "Plans must contain 1–10 steps." }
+        require(plan.steps.map { it.id }.distinct().size == plan.steps.size) { "Duplicate step IDs." }
+
         val initial = PlanRunSnapshot(
             if (approved) PlanRunStatus.RUNNING else PlanRunStatus.AWAITING_APPROVAL,
             0, plan.steps.size,
@@ -31,28 +34,28 @@ class PlanRunCoordinator(private val executor: ApprovedPlanExecutor = ApprovedPl
         onSnapshot(initial)
         if (!approved) return initial
 
-        var records = emptyList<StepExecutionRecord>()
+        val latest = linkedMapOf<String, StepExecutionRecord>()
+        fun snapshot(status: PlanRunStatus, message: String) = PlanRunSnapshot(
+            status, latest.values.count { it.status == StepExecutionStatus.COMPLETED },
+            plan.steps.size, message, latest.values.toList()
+        )
         try {
             val result = executor.execute(plan, approved, createTask) { record ->
-                records = records + record
-                onSnapshot(PlanRunSnapshot(
-                    PlanRunStatus.RUNNING,
-                    records.count { it.status == StepExecutionStatus.COMPLETED },
-                    plan.steps.size,
-                    record.detail,
-                    records.toList()
-                ))
+                latest[record.stepId] = record
+                onSnapshot(snapshot(PlanRunStatus.RUNNING, record.detail))
             }
-            val final = PlanRunSnapshot(
+            result.records.forEach { latest[it.stepId] = it }
+            val final = snapshot(
                 if (result.success) PlanRunStatus.COMPLETED else PlanRunStatus.FAILED,
-                result.completedSteps, plan.steps.size, result.message, result.records
+                result.message
             )
             onSnapshot(final)
             return final
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            val final = PlanRunSnapshot(PlanRunStatus.CANCELLED,
-                records.count { it.status == StepExecutionStatus.COMPLETED },
-                plan.steps.size, "Run cancelled.", records.toList())
+            latest.values.filter { it.status == StepExecutionStatus.RUNNING }.forEach { running ->
+                latest[running.stepId] = running.copy(status = StepExecutionStatus.CANCELLED, detail = "Cancelled; not retried automatically.")
+            }
+            val final = snapshot(PlanRunStatus.CANCELLED, "Run cancelled.")
             onSnapshot(final)
             throw cancelled
         }

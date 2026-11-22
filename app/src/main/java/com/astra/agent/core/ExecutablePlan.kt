@@ -1,7 +1,6 @@
 package com.astra.agent.core
 
 import org.json.JSONObject
-import org.json.JSONArray
 
 /** Strict, bounded JSON contract for plans; model output is never executable code. */
 data class ExecutablePlan(val summary: String, val steps: List<ExecutableStep>)
@@ -34,7 +33,7 @@ object ExecutablePlanParser {
 }
 
 /** Step-level progress records for bounded local execution. */
-enum class StepExecutionStatus { PENDING, RUNNING, COMPLETED, FAILED }
+enum class StepExecutionStatus { PENDING, RUNNING, COMPLETED, FAILED, CANCELLED }
 data class StepExecutionRecord(val stepId: String, val title: String, val status: StepExecutionStatus, val detail: String = "")
 data class ExecutionResult(val success: Boolean, val completedSteps: Int, val message: String, val records: List<StepExecutionRecord> = emptyList())
 
@@ -47,6 +46,8 @@ class ApprovedPlanExecutor {
         onStepUpdate: (StepExecutionRecord) -> Unit = {}
     ): ExecutionResult {
         if (!approved) return ExecutionResult(false, 0, "Approval is required before execution.")
+        require(plan.steps.size in 1..10) { "Plans must contain 1–10 steps." }
+        require(plan.steps.map { it.id }.distinct().size == plan.steps.size) { "Duplicate step IDs." }
         var completed = 0
         val records = mutableListOf<StepExecutionRecord>()
         fun publish(record: StepExecutionRecord) { records.add(record); onStepUpdate(record) }

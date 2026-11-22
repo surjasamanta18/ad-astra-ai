@@ -1,5 +1,6 @@
 package com.astra.agent.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,7 +17,7 @@ class PlanRunCoordinatorTest {
         assertEquals(1, snapshots.size)
     }
 
-    @Test fun approvedRunReportsTerminalCompletion() = runBlocking {
+    @Test fun approvedRunReportsTerminalCompletionAndLatestStepStates() = runBlocking {
         val saved = mutableListOf<String>()
         val plan = ExecutablePlan("summary", listOf(ExecutableStep("1", "first"), ExecutableStep("2", "second")))
         val snapshots = mutableListOf<PlanRunSnapshot>()
@@ -25,15 +26,40 @@ class PlanRunCoordinatorTest {
         assertEquals(PlanRunStatus.COMPLETED, result.status)
         assertEquals(2, result.completedSteps)
         assertEquals(2, result.totalSteps)
+        assertEquals(2, result.stepRecords.size)
+        assertTrue(result.stepRecords.all { it.status == StepExecutionStatus.COMPLETED })
         assertEquals(PlanRunStatus.COMPLETED, snapshots.last().status)
     }
 
-    @Test fun failureProducesFailedTerminalState() = runBlocking {
+    @Test fun failureProducesFailedTerminalStateAndDoesNotContinue() = runBlocking {
         var calls = 0
         val plan = ExecutablePlan("summary", listOf(ExecutableStep("1", "first"), ExecutableStep("2", "second")))
         val result = PlanRunCoordinator().run(plan, true, { calls++; error("fail") })
         assertEquals(1, calls)
         assertEquals(PlanRunStatus.FAILED, result.status)
         assertEquals(0, result.completedSteps)
+        assertEquals(StepExecutionStatus.FAILED, result.stepRecords.last().status)
+    }
+
+    @Test fun cancellationMarksRunningStepCancelledAndPropagates() = runBlocking {
+        val plan = ExecutablePlan("summary", listOf(ExecutableStep("1", "first")))
+        val snapshots = mutableListOf<PlanRunSnapshot>()
+        try {
+            PlanRunCoordinator().run(plan, true, { throw CancellationException("cancel") }) { snapshots.add(it) }
+            fail("Cancellation should propagate")
+        } catch (_: CancellationException) {
+            assertEquals(PlanRunStatus.CANCELLED, snapshots.last().status)
+            assertEquals(StepExecutionStatus.CANCELLED, snapshots.last().stepRecords.last().status)
+        }
+    }
+
+    @Test fun rejectsDirectOversizedPlans() = runBlocking {
+        val plan = ExecutablePlan("summary", (1..11).map { ExecutableStep("$it", "task$it") })
+        try {
+            PlanRunCoordinator().run(plan, true, { fail("Should not execute") })
+            fail("Expected bounded-plan rejection")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("1–10"))
+        }
     }
 }
