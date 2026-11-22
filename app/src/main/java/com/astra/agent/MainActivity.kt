@@ -237,8 +237,8 @@ fun ActivityScreen(sessions: List<ExecutionSessionEntity>) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(session.summary, fontWeight = FontWeight.SemiBold)
-                            Text("Status: \${session.status.uppercase()}", color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric)
-                            Text("Updated: \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Status: ${session.status.uppercase()}", color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric)
+                            Text("Updated: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             session.failureDetail?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
                             if (session.status == "interrupted") Text("Review this session before deciding what to do next.", fontWeight = FontWeight.Medium)
                         }
