@@ -79,13 +79,13 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     var dark by remember { mutableStateOf(false) }
     val messages by repo.messages.collectAsStateWithLifecycle(initialValue = emptyList())
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
-    val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
+    val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())\n    val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Electric) else lightColorScheme(primary = Electric)) {
         Scaffold(bottomBar = {
             NavigationBar {
-                val labels = listOf("Home", "Chat", "Tasks", "Memory", "Tools", "Settings")
-                val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Bookmark, Icons.Default.Build, Icons.Default.Settings)
+                val labels = listOf("Home", "Chat", "Tasks", "Memory", "Activity", "Tools", "Settings")
+                val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Bookmark, Icons.Default.History, Icons.Default.Build, Icons.Default.Settings)
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(selected = tab == index, onClick = { tab = index },
                         icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label) })
@@ -218,6 +218,33 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             text = { Column { Text(plan?.summary ?: "Invalid plan"); Spacer(Modifier.height(8.dp)); plan?.steps?.forEachIndexed { i, step -> Text("${i+1}. ${step.title}"); Spacer(Modifier.height(4.dp)) }; if (executionBusy) { Spacer(Modifier.height(8.dp)); Text("Saving approved tasks…") } } },
             confirmButton = { TextButton(enabled = plan != null && !executionBusy, onClick = { executionBusy = true; scope.launch { try { val result = repo.executeStructuredPlan(json, true); executionResult = result.message; executionDetails = result.records; speak(result.message) } catch (e: Exception) { executionResult = e.message ?: "Execution failed."; executionDetails = emptyList() } finally { executionBusy = false; planJson = null } } }) { Text(if (executionBusy) "Executing…" else "Approve & execute") } },
             dismissButton = { TextButton(enabled = !executionBusy, onClick = { planJson = null }) { Text("Cancel") } })
+    }
+}
+
+
+@Composable
+fun ActivityScreen(sessions: List<ExecutionSessionEntity>) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Execution Activity", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text("Durable execution-session history. Interrupted runs require your review and are not automatically resumed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        if (sessions.isEmpty()) {
+            Text("No execution sessions recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(sessions, key = { it.sessionId }) { session ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(session.summary, fontWeight = FontWeight.SemiBold)
+                            Text("Status: \${session.status.uppercase()}", color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric)
+                            Text("Updated: \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            session.failureDetail?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
+                            if (session.status == "interrupted") Text("Review this session before deciding what to do next.", fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
