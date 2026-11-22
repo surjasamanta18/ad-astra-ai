@@ -92,7 +92,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
                 when (tab) {
-                    0 -> HomeScreen({ tab = 1 }, { tab = 2 }, { tab = 3 })
+                    0 -> HomeScreen({ tab = 1 }, { tab = 2 }, { tab = 2 })
                     1 -> ChatScreen(messages, repo, speak)
                     2 -> ActivityScreen(tasks, memories, repo)
                     else -> SettingsScreen(dark) { dark = it }
