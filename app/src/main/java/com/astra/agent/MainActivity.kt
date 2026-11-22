@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.content.Context
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -155,6 +156,8 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     var executionBusy by remember { mutableStateOf(false) }
     var executionResult by remember { mutableStateOf<String?>(null) }
     var executionDetails by remember { mutableStateOf<List<com.astra.agent.core.StepExecutionRecord>>(emptyList()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val speechAvailable = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
     val scope = rememberCoroutineScope()
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
@@ -172,7 +175,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
+        if (granted && speechAvailable) {
             try {
                 speechLauncher.launch(
                     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -183,6 +186,8 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             } catch (_: Exception) {
                 speechError = "Speech recognition is unavailable on this device."
             }
+        } else if (!speechAvailable) {
+            speechError = "Speech recognition provider is unavailable. Voice input requires a compatible recognition app."
         } else {
             speechError = "Microphone permission was denied."
         }
@@ -190,6 +195,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("Conversation", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Text("AI chat uses your configured provider; conversation history is stored locally.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!speechAvailable) Text("Speech recognition is unavailable on this device.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         screenContextNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,7 +208,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
+            IconButton(enabled = speechAvailable, onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
             IconButton(onClick = { val snapshot = AstraAccessibilityService.requestSnapshot(); input = (input + "\n\n[Screen context — review before sending]\n" + snapshot).trim(); screenContextNotice = "Snapshot added to message. Review it before sending; nothing was sent automatically." }) { Icon(Icons.Default.Visibility, contentDescription = "Read visible screen", tint = Electric) }
             TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Astra…") }, maxLines = 4)
             IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
