@@ -44,7 +44,7 @@ class SecureCredentialStoreTest {
         assertEquals("value", prefs.getString("keep", null))
 
         store.clear()
-        assertEquals(emptyMap<String, *>(), prefs.all)
+        assertTrue(prefs.all.isEmpty())
     }
 
     /**
