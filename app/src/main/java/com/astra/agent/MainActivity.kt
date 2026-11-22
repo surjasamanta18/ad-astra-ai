@@ -79,7 +79,8 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     var dark by remember { mutableStateOf(false) }
     val messages by repo.messages.collectAsStateWithLifecycle(initialValue = emptyList())
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
-    val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())\n    val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
+    val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Electric) else lightColorScheme(primary = Electric)) {
         Scaffold(bottomBar = {
