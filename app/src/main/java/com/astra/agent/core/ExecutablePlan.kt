@@ -39,7 +39,7 @@ internal object ExecutablePlanValidator {
         require(plan.steps.size in 1..10) { "Plans must contain 1–10 steps." }
         val ids = mutableSetOf<String>()
         plan.steps.forEach { step ->
-            require(step.id.isNotBlank() && step.id.length <= 64 && ids.add(step.id) { "Invalid or duplicate step ID." }
+            require(step.id.isNotBlank() && step.id.length <= 64 && ids.add(step.id)) { "Invalid or duplicate step ID." }
             require(step.title.isNotBlank() && step.title.length <= 200) { "Task title must be 1–200 characters." }
             require(step.kind == "create_local_task") { "Unsupported action type: ${step.kind}" }
         }
