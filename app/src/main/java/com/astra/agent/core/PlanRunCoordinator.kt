@@ -22,8 +22,7 @@ class PlanRunCoordinator(private val executor: ApprovedPlanExecutor = ApprovedPl
         createTask: suspend (String) -> Unit,
         onSnapshot: (PlanRunSnapshot) -> Unit = {}
     ): PlanRunSnapshot {
-        require(plan.steps.size in 1..10) { "Plans must contain 1–10 steps." }
-        require(plan.steps.map { it.id }.distinct().size == plan.steps.size) { "Duplicate step IDs." }
+        ExecutablePlanValidator.validate(plan)
 
         val initial = PlanRunSnapshot(
             if (approved) PlanRunStatus.RUNNING else PlanRunStatus.AWAITING_APPROVAL,

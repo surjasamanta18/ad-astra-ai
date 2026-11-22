@@ -32,6 +32,20 @@ object ExecutablePlanParser {
     }
 }
 
+/** Validates plans created outside the strict JSON parser as well. */
+internal object ExecutablePlanValidator {
+    fun validate(plan: ExecutablePlan) {
+        require(plan.summary.isNotBlank() && plan.summary.length <= 500) { "Invalid plan summary." }
+        require(plan.steps.size in 1..10) { "Plans must contain 1–10 steps." }
+        val ids = mutableSetOf<String>()
+        plan.steps.forEach { step ->
+            require(step.id.isNotBlank() && step.id.length <= 64 && ids.add(step.id) { "Invalid or duplicate step ID." }
+            require(step.title.isNotBlank() && step.title.length <= 200) { "Task title must be 1–200 characters." }
+            require(step.kind == "create_local_task") { "Unsupported action type: ${step.kind}" }
+        }
+    }
+}
+
 /** Step-level progress records for bounded local execution. */
 enum class StepExecutionStatus { PENDING, RUNNING, COMPLETED, FAILED, CANCELLED }
 data class StepExecutionRecord(val stepId: String, val title: String, val status: StepExecutionStatus, val detail: String = "")
@@ -46,8 +60,7 @@ class ApprovedPlanExecutor {
         onStepUpdate: (StepExecutionRecord) -> Unit = {}
     ): ExecutionResult {
         if (!approved) return ExecutionResult(false, 0, "Approval is required before execution.")
-        require(plan.steps.size in 1..10) { "Plans must contain 1–10 steps." }
-        require(plan.steps.map { it.id }.distinct().size == plan.steps.size) { "Duplicate step IDs." }
+        ExecutablePlanValidator.validate(plan)
         var completed = 0
         val records = mutableListOf<StepExecutionRecord>()
         fun publish(record: StepExecutionRecord) { records.add(record); onStepUpdate(record) }

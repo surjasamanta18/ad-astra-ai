@@ -53,6 +53,21 @@ class PlanRunCoordinatorTest {
         }
     }
 
+    @Test fun rejectsDirectPlansWithInvalidStepFields() = runBlocking {
+        val invalidPlans = listOf(
+            ExecutablePlan("summary", listOf(ExecutableStep("", "task"))),
+            ExecutablePlan("summary", listOf(ExecutableStep("1", " "))),
+            ExecutablePlan("summary", listOf(ExecutableStep("1", "x".repeat(201)))),
+            ExecutablePlan(" ", listOf(ExecutableStep("1", "task")))
+        )
+        invalidPlans.forEach { plan ->
+            try {
+                PlanRunCoordinator().run(plan, true, { fail("Should not execute") })
+                fail("Expected invalid-plan rejection")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
+
     @Test fun rejectsDirectOversizedPlans() = runBlocking {
         val plan = ExecutablePlan("summary", (1..11).map { ExecutableStep("$it", "task$it") })
         try {
