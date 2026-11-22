@@ -338,19 +338,11 @@ fun ToolsScreen(repo: AstraRepository) {
 
 @Composable
 fun WakeListeningControls() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var active by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Wake listening", fontWeight = FontWeight.Bold)
-            Text("This switch starts a visible foreground-service foundation only. It does not capture audio or detect “Hey Ad Astra” yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = {
-                val action = if (active) com.astra.agent.voice.WakeListeningService.ACTION_STOP else com.astra.agent.voice.WakeListeningService.ACTION_START
-                val intent = Intent(context, com.astra.agent.voice.WakeListeningService::class.java).setAction(action)
-                if (active) context.startService(intent) else context.startForegroundService(intent)
-                active = !active
-            }, modifier = Modifier.fillMaxWidth()) { Text(if (active) "Stop service" else "Start visible service") }
-            Text(if (active) "Service started (screen-visible status may be subject to system limits)." else "Microphone remains off.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Always-on wake detection is not available yet. This foundation has been paused until microphone permission handling, microphone foreground-service rules, and real wake-word detection are implemented and tested.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Microphone is not running.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
