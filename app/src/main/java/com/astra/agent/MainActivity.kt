@@ -151,6 +151,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     var planError by remember { mutableStateOf<String?>(null) }
     var executionBusy by remember { mutableStateOf(false) }
     var executionResult by remember { mutableStateOf<String?>(null) }
+    var executionDetails by remember { mutableStateOf<List<com.astra.agent.core.StepExecutionRecord>>(emptyList()) }
     val scope = rememberCoroutineScope()
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
@@ -207,13 +208,13 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     }
     if (planBusy) AlertDialog(onDismissRequest = {}, title = { Text("Preparing plan") }, text = { Text("Ad Astra is creating and validating a structured plan…") }, confirmButton = {})
     planError?.let { err -> AlertDialog(onDismissRequest = { planError = null }, title = { Text("Plan failed") }, text = { Text(err) }, confirmButton = { TextButton(onClick = { planError = null }) { Text("OK") } }) }
-    executionResult?.let { result -> AlertDialog(onDismissRequest = { executionResult = null }, title = { Text("Execution result") }, text = { Text(result) }, confirmButton = { TextButton(onClick = { executionResult = null }) { Text("OK") } }) }
+    executionResult?.let { result -> AlertDialog(onDismissRequest = { executionResult = null; executionDetails = emptyList() }, title = { Text("Execution result") }, text = { Column { Text(result); executionDetails.forEach { record -> Spacer(Modifier.height(6.dp)); Text("${record.title}: ${record.status.name.lowercase().replace('_', ' ')} — ${record.detail}", fontSize = 12.sp) } } }, confirmButton = { TextButton(onClick = { executionResult = null; executionDetails = emptyList() }) { Text("OK") } }) }
     planJson?.let { json ->
         val plan = try { com.astra.agent.core.ExecutablePlanParser.parse(json) } catch (_: Exception) { null }
         AlertDialog(onDismissRequest = { if (!executionBusy) planJson = null },
             title = { Text("Review plan") },
             text = { Column { Text(plan?.summary ?: "Invalid plan"); Spacer(Modifier.height(8.dp)); plan?.steps?.forEachIndexed { i, step -> Text("${i+1}. ${step.title}"); Spacer(Modifier.height(4.dp)) }; if (executionBusy) { Spacer(Modifier.height(8.dp)); Text("Saving approved tasks…") } } },
-            confirmButton = { TextButton(enabled = plan != null && !executionBusy, onClick = { executionBusy = true; scope.launch { try { val result = repo.executeStructuredPlan(json, true); executionResult = result.message; speak(result.message) } catch (e: Exception) { executionResult = e.message ?: "Execution failed." } finally { executionBusy = false; planJson = null } } }) { Text(if (executionBusy) "Executing…" else "Approve & execute") } },
+            confirmButton = { TextButton(enabled = plan != null && !executionBusy, onClick = { executionBusy = true; scope.launch { try { val result = repo.executeStructuredPlan(json, true); executionResult = result.message; executionDetails = result.records; speak(result.message) } catch (e: Exception) { executionResult = e.message ?: "Execution failed."; executionDetails = emptyList() } finally { executionBusy = false; planJson = null } } }) { Text(if (executionBusy) "Executing…" else "Approve & execute") } },
             dismissButton = { TextButton(enabled = !executionBusy, onClick = { planJson = null }) { Text("Cancel") } })
     }
 }
