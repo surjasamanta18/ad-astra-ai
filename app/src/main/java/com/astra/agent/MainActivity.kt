@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,11 +80,11 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Electric) else lightColorScheme(primary = Electric)) {
+    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Electric, secondary = Color(0xFF66B2FF)) else lightColorScheme(primary = Electric, secondary = Color(0xFF66B2FF), background = Color(0xFFF5F9FF))) {
         Scaffold(bottomBar = {
-            NavigationBar {
-                val labels = listOf("Home", "Chat", "Tasks", "Memory", "Tools", "Settings")
-                val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Bookmark, Icons.Default.Build, Icons.Default.Settings)
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                val labels = listOf("Home", "Chat", "Activity", "Settings")
+                val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Settings)
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(selected = tab == index, onClick = { tab = index },
                         icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label) })
@@ -92,11 +93,9 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
                 when (tab) {
-                    0 -> HomeScreen({ tab = 1 }, { tab = 2 }, { tab = 3 })
+                    0 -> HomeScreen({ tab = 1 }, { tab = 2 }, { tab = 2 })
                     1 -> ChatScreen(messages, repo, speak)
-                    2 -> TaskScreen(tasks, repo)
-                    3 -> MemoryScreen(memories, repo)
-                    4 -> ToolsScreen(repo)
+                    2 -> ActivityScreen(tasks, memories, repo)
                     else -> SettingsScreen(dark) { dark = it }
                 }
             }
@@ -105,35 +104,70 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
 }
 
 @Composable
-fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column { Text("AD ASTRA", color = Electric, fontWeight = FontWeight.Bold, letterSpacing = 3.sp); Text("Personal assistant", color = MaterialTheme.colorScheme.onSurface) }
-            Spacer(Modifier.weight(1f)); Text("LOCAL", color = Electric, fontSize = 12.sp)
+fun ActivityScreen(tasks: List<TaskEntity>, memories: List<MemoryEntity>, repo: AstraRepository) {
+    var section by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Text("Activity", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        TabRow(selectedTabIndex = section) {
+            listOf("Tasks", "Memory", "Tools").forEachIndexed { i, label ->
+                Tab(selected = section == i, onClick = { section = i }, text = { Text(label) })
+            }
         }
-        Spacer(Modifier.height(36.dp))
-        Box(Modifier.size(185.dp).background(Brush.radialGradient(listOf(Color(0xFFB8D8FF), Electric, Deep)), CircleShape), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(115.dp).background(Brush.radialGradient(listOf(Color.White, Ice, Electric)), CircleShape))
-        }
-        Spacer(Modifier.height(24.dp))
-        Text("Hello. I'm Astra.", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("Your assistant is ready for a conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = chat, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(18.dp)) {
-            Icon(Icons.Default.Chat, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Open conversation")
-        }
-        Spacer(Modifier.height(25.dp)); Text("QUICK ACCESS", Modifier.align(Alignment.Start), color = Electric, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Quick("Tasks", "Task tracker", tasks, Modifier.weight(1f))
-            Quick("Memory", "Saved notes", mem, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(22.dp))
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(16.dp)) { Text("BUILD STATUS", color = Electric, fontWeight = FontWeight.Bold); Text("Local UI and database foundations. AI and automation connectors are not active yet.", color = MaterialTheme.colorScheme.onSurface) }
+        when (section) {
+            0 -> TaskScreen(tasks, repo)
+            1 -> MemoryScreen(memories, repo)
+            else -> ToolsScreen(repo)
         }
     }
 }
 
+@Composable
+fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFF5F9FF)).padding(16.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Electric, modifier = Modifier.size(34.dp))
+                Spacer(Modifier.width(8.dp))
+                Column { Text("Ad Astra AI", fontWeight = FontWeight.Bold, color = Deep, fontSize = 20.sp); Text("Your autonomous assistant", color = Color(0xFF4775B5), fontSize = 12.sp) }
+            }
+            Spacer(Modifier.weight(1f))
+            Surface(color = Color(0xFFE4F1FF), shape = RoundedCornerShape(50)) { Text("● Ready", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color(0xFF087BDB), fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("Hello, I'm Ad Astra", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Deep)
+        Text("How can I help you today?", color = Color(0xFF5075A8), fontSize = 15.sp)
+        Spacer(Modifier.height(20.dp))
+        Box(Modifier.size(224.dp).background(Brush.radialGradient(listOf(Color(0xFFFFFFFF), Color(0xFF9BD3FF), Color(0xFF007BFF), Color(0xFF004BB8))), CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(174.dp).background(Brush.radialGradient(listOf(Color(0xFF66B2FF), Color(0xFF007BFF), Color(0xFF0045A8))), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = "Ad Astra", tint = Color.White, modifier = Modifier.size(78.dp))
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = chat, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(containerColor = Electric)) {
+            Icon(Icons.Default.Mic, contentDescription = null); Spacer(Modifier.width(10.dp)); Text("Tap to Speak", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("Or type your command in Chat", Modifier.padding(top = 8.dp), color = Color(0xFF456C9D), fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF12B886), modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(12.dp)); Column { Text("System ready", color = Deep, fontWeight = FontWeight.Bold); Text("Listening • Planning • Acting", color = Color(0xFF5B83B5), fontSize = 12.sp) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Quick Access", color = Deep, fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.weight(1f)); Text("Explore", color = Electric, fontSize = 13.sp) }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Quick("Tasks", "Track tasks", tasks, Modifier.weight(1f))
+            Quick("Memory", "Saved notes", mem, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(16.dp))
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2F0FF))) {
+            Column(Modifier.padding(16.dp)) { Text("About this build", color = Deep, fontWeight = FontWeight.Bold); Text("Local UI and database foundations are available. AI providers and phone actions depend on setup and supported permissions.", color = Color(0xFF315D91), fontSize = 13.sp) }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
 @Composable
 fun Quick(title: String, subtitle: String, go: () -> Unit, modifier: Modifier) {
     Card(onClick = go, modifier = modifier.height(100.dp), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
@@ -293,17 +327,36 @@ fun ToolsScreen(repo: AstraRepository) {
 @Composable
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize()) {
-        ListItem(headlineContent = { Text("Dark appearance") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
-        AIProviderSettings()
-        Spacer(Modifier.height(8.dp))
-        Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFF5F9FF)).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) {
+        Text("Settings", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Deep)
+        Text("Personalize Ad Astra", color = Color(0xFF557AA8))
+        Spacer(Modifier.height(16.dp))
+        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFDCEBFF)), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Electric, modifier = Modifier.size(54.dp)); Spacer(Modifier.width(12.dp)); Column { Text("Ad Astra AI", color = Deep, fontSize = 20.sp, fontWeight = FontWeight.Bold); Text("Smarter assistance, with your control", color = Color(0xFF315D91), fontSize = 12.sp) } }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("AI & VOICE", color = Electric, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth().padding(top=8.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) { Column { AIProviderSettings() } }
+        Spacer(Modifier.height(16.dp))
+        Text("APPEARANCE", color = Electric, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth().padding(top=8.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            ListItem(headlineContent = { Text("Dark appearance", color = Deep) }, supportingContent = { Text("Switch theme mode") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("PERMISSIONS", color = Electric, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth().padding(top=8.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Screen awareness", fontWeight = FontWeight.Bold)
-                Text("Enable Ad Astra's accessibility service manually in Android settings. It currently provides an observation foundation only; it does not automate actions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }
+                Text("Screen awareness", fontWeight = FontWeight.Bold, color = Deep)
+                Text("Accessibility access is managed in Android settings. Observation and actions are limited to supported features.", color = Color(0xFF557AA8), fontSize = 13.sp)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, colors = ButtonDefaults.buttonColors(containerColor = Electric)) { Text("Open Accessibility settings") }
             }
         }
+        Spacer(Modifier.height(16.dp))
+        Text("PRIVACY", color = Electric, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth().padding(top=8.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            ListItem(leadingContent = { Icon(Icons.Default.Security, contentDescription = null, tint = Electric) }, headlineContent = { Text("Privacy & safety", color = Deep) }, supportingContent = { Text("Review permissions before actions") })
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
