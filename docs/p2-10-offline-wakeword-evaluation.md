@@ -1,41 +1,37 @@
-# P2.10 — Offline wake-word foundation evaluation
+# P2.10 — Offline wake-word evaluation
 
 ## Status
-Evaluation and integration gate; **wake-word detection is not implemented**. This document prevents the app from claiming an always-on feature before a detector, lifecycle, and device test exist.
+Evaluation gate. **Wake detection is not implemented.** No microphone service is enabled.
 
-## Target constraints
-- Android 11 (API 30) on Vivo 1901, ARM64, limited RAM and battery.
-- Phrase: "Hey Ad Astra".
-- Offline detection, with no audio upload or recording persistence.
-- Explicit microphone permission; user starts/stops a clearly visible foreground listening session.
-- No covert listening, automatic restart loops, or bypassing OEM/background restrictions.
+## Target
+- Android 11 / API 30, ARM64, Vivo 1901 with limited RAM.
+- Wake phrase: "Hey Ad Astra".
+- Offline detection; raw audio must not be saved or uploaded.
+- User-initiated listening only, with microphone permission and a visible foreground notification/stop control.
 
-## Candidate approaches (decision pending)
-1. **Porcupine (Picovoice)** — Android SDK supports wake-word detection and custom keyword workflows, but custom phrase/model availability, licensing, account/API-key requirements and redistribution terms must be confirmed. Do not assume free use or put keys in source.
-2. **openWakeWord** — open source and model ecosystem, but Android-native integration, model/compute size, runtime compatibility and support for the exact custom phrase require validation. The exact phrase may require model training/creation; do not promise it out of the box.
-3. **Android SpeechRecognizer** — not a reliable always-on/offline wake-word solution: recognition services vary, offline availability is device/provider-specific and long-running recognition is not a stable low-power wake-word API.
-4. **Custom small model** — only after a dataset, training/evaluation, false-accept/false-reject targets, licensing, model size and ARM performance can be measured. Not the first implementation path.
+## Evidence-based candidates
+1. **Porcupine (Picovoice):** Android SDK and custom keyword training are documented, but an AccessKey is required. Custom phrase generation and use are subject to licensing; do not assume it is free. Avoid introducing a credential dependency before the user has a secure configuration path.
+2. **openWakeWord Android port:** A community Kotlin/ONNX Android port documents built-in "Hey Jarvis", "Alexa", and "Hey Mycroft" models and custom ONNX models. The port's built-in pretrained weights are identified as CC BY-NC-SA 4.0, which limits use; exact "Hey Ad Astra" would require a custom model and its dataset/model licensing must be separately reviewed. This is a candidate for research/prototyping, not an automatic production choice.
+3. **Android SpeechRecognizer:** Not a reliable continuous, low-power wake detector; provider availability and offline support vary.
+4. **Custom model:** Requires data, training/evaluation, model licensing, accuracy targets, and device performance tests. Not currently practical to assume without those inputs.
 
 ## Recommendation
-Do not add an SDK or model yet. Perform a dependency/model/licensing and Android compatibility gate first, then implement a thin detector interface and an opt-in foreground service around the selected engine. On-device detection should process microphone frames in memory only; no raw audio storage/network transfer.
+Do not commit a detector dependency or model until custom-phrase capability, licenses, and device fit are verified. Next, implement an engine-independent state contract and foreground-service lifecycle around the selected detector.
 
-## Required runtime contract
-- UI explicitly starts listening and requests RECORD_AUDIO if missing.
-- Foreground service notification is visible and includes a stop action.
-- Only one active microphone capture; release promptly on stop, errors, permission revocation, service destruction, and audio-focus interruptions.
-- Stop listening on user request; do not auto-restart after reboot or force-stop.
-- Detector callbacks only wake the app/bring up a visible interaction; wake phrase alone must not trigger consequential actions.
-- Rate-limit wake events and debounce; expose status and errors.
-- Treat audio/speech as untrusted input; wake event requires separate command capture and confirmation for consequential operations.
-- Respect Android/Vivo background execution limits and show a truthful degraded/unavailable state.
+## Runtime safety requirements
+- Explicit permission and user-started session.
+- Visible foreground notification with stop action.
+- One microphone capture at a time; promptly release audio on stop, failure, permission revocation, service destruction, or interruptions.
+- Do not auto-start on reboot or force-stop.
+- Wake event should start a visible command interaction, not execute consequential actions by itself.
+- Debounce/rate-limit detections, expose status/errors, respect Android/Vivo background limits.
 
 ## Acceptance gates
-- Dependency and model license reviewed; exact "Hey Ad Astra" capability documented.
-- Model/SDK size and CPU/RAM/battery measured on target-class device.
-- Unit tests for detector state machine, repeated callbacks, stop/release, permission loss, errors and debouncing.
-- CI tests/build/packaging succeed; dependency version pinned.
-- Physical-device test on Vivo 1901: permission, foreground notification, start/stop, screen off/lock behavior allowed by OS, heat/battery observation, false triggers, and reboot/force-stop behavior.
-- CI is not a substitute for physical-device testing.
+- License/custom phrase capability verified.
+- Model and SDK footprint, CPU/RAM and battery assessed.
+- Unit tests for start/stop, repeated callbacks, errors, permission loss and debounce.
+- CI build/test/package success.
+- Physical Vivo 1901 test for permissions, notification, start/stop, OS-allowed screen-off behavior, false activations, heat/battery and OEM restrictions. CI is not device validation.
 
-## Decision log
-Current decision: **evaluation only; no listening service is enabled**.
+## Decision
+**Evaluation only; no wake-word capability is claimed.**
