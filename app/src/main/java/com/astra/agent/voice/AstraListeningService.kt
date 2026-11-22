@@ -1,11 +1,13 @@
 package com.astra.agent.voice
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -13,8 +15,6 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
 import android.os.Process
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
@@ -51,31 +51,56 @@ class AstraListeningService : Service() {
     }
 
     private fun startCapture() {
-        if (running) return
+        if (running || captureThread?.isAlive == true) return
         val rate = 16000
         val size = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (size <= 0) throw IllegalStateException("Audio buffer unavailable")
         val audio = AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size * 2)
-        if (audio.state != AudioRecord.STATE_INITIALIZED) { audio.release(); throw IllegalStateException("Microphone initialization failed") }
+        if (audio.state != AudioRecord.STATE_INITIALIZED) {
+            audio.release()
+            throw IllegalStateException("Microphone initialization failed")
+        }
         recorder = audio
-        running = true
-        audio.startRecording()
-        captureThread = Thread {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
-            val buffer = ShortArray(size / 2)
-            while (running) {
-                val count = try { audio.read(buffer, 0, buffer.size) } catch (_: Exception) { -1 }
-                if (count < 0) { running = false; break }
-                // Deliberately discard all captured samples; no detector or persistence.
-            }
-            stopSelf()
-        }.also { it.start() }
+        try {
+            audio.startRecording()
+            running = true
+            captureThread = Thread({
+                Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+                val buffer = ShortArray(size / 2)
+                try {
+                    while (running) {
+                        val count = audio.read(buffer, 0, buffer.size)
+                        if (count <= 0) {
+                            if (count < 0) running = false
+                            if (count == 0) continue
+                            break
+                        }
+                        // Deliberately discard all captured samples; no detector or persistence.
+                    }
+                } catch (_: Exception) {
+                    running = false
+                } finally {
+                    if (!running) stopSelf()
+                }
+            }, "AstraMicCapture").also { it.start() }
+        } catch (e: Exception) {
+            running = false
+            try { audio.stop() } catch (_: Exception) {}
+            audio.release()
+            recorder = null
+            throw e
+        }
     }
 
     private fun stopCapture() {
         running = false
-        try { recorder?.stop() } catch (_: Exception) {}
-        try { recorder?.release() } catch (_: Exception) {}
+        val audio = recorder
+        try { audio?.stop() } catch (_: Exception) {}
+        val thread = captureThread
+        if (thread != null && thread !== Thread.currentThread()) {
+            try { thread.join(500) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }
+        try { audio?.release() } catch (_: Exception) {}
         recorder = null
         captureThread = null
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
