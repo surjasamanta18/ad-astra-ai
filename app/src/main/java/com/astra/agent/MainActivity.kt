@@ -341,7 +341,7 @@ fun WakeListeningControls() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var sessionState by remember { mutableStateOf("Microphone is off") }
     var pendingStart by remember { mutableStateOf(false) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && pendingStart) {
             pendingStart = false
             try {
@@ -351,12 +351,16 @@ fun WakeListeningControls() {
             } catch (e: Exception) { sessionState = "Unable to start: ${e.message ?: "unknown error"}" }
         } else { pendingStart = false; sessionState = "Permission denied — microphone remains off" }
     }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && pendingStart) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        else { pendingStart = false; sessionState = "Notification permission denied — session not started" }
+    }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Microphone session", fontWeight = FontWeight.Bold)
             Text("Explicit, visible capture only. Audio samples are discarded; this does not detect ‘Hey Ad Astra’. Stop using the button or notification.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(sessionState, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = { pendingStart = true; permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.fillMaxWidth()) { Text("Start visible session") }
+            Button(onClick = { pendingStart = true; if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch("android.permission.POST_NOTIFICATIONS") else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.fillMaxWidth()) { Text("Start visible session") }
             OutlinedButton(onClick = { context.stopService(Intent(context, com.astra.agent.voice.AstraListeningService::class.java)); sessionState = "Stop requested" }, modifier = Modifier.fillMaxWidth()) { Text("Stop session") }
         }
     }
