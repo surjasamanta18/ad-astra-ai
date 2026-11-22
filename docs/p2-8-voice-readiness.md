@@ -31,5 +31,8 @@ Prepare a privacy-first voice entry point for Ad Astra on Android 11+ without cl
 - English, Hindi and Bengali recognition vary by provider; capability must be reported per language.
 - Unit tests cover state transitions and permission gating.
 
+## P2.9 session-status slice
+The chat UI reports the voice-input launch, provider-return, cancellation, and recognition-failure states. Recognized text is placed in the editable composer for user review; it is not automatically sent. This remains a provider-launched, user-triggered session and is not continuous listening or wake-word detection.
+
 ## Scope
-Architecture and constraints only. This slice does not implement microphone capture, a foreground listening service, or the Hey Ad Astra wake phrase.
+This slice does not implement microphone capture inside Ad Astra, a foreground listening service, or the Hey Ad Astra wake phrase.
