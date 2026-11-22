@@ -3,7 +3,7 @@
 ## Verified CI baseline
 - Offline wake-word evaluation PR #47 merged.
 - Visible microphone lifecycle design PR #48 merged.
-- PR #49 microphone capture implementation has successful CI on its branch (unit tests, debug APK build, archive/signature verification and artifact upload). It is still draft and based on an older main revision; do not merge without reconciling/re-reviewing it.
+- PR #49 is being reconciled onto the latest main in a dedicated branch; its implementation is being reviewed before a new PR.
 - CI success is not physical-device validation.
 
 ## What this code currently does
@@ -13,7 +13,7 @@
 - This is a microphone lifecycle smoke-test foundation only. It does NOT recognize "Hey Ad Astra".
 
 ## Pre-test software gates
-- [ ] Rebase/reconcile microphone-session changes with current main (including PR #47/#48 commits).
+- [ ] Reconcile microphone-session changes with current main (including PR #47/#48 commits). Branch reconciliation is in progress.
 - [ ] Review Android 11/API 30 behavior and service lifecycle; verify cleanup for stop, errors, permission revocation and service destruction.
 - [ ] Verify notification and in-app Stop controls; ensure no auto-start.
 - [ ] Run unit tests, debug build, APK archive/signature checks, and artifact upload on the reconciled revision.

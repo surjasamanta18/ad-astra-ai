@@ -1,7 +1,8 @@
 # P2.10 — Offline wake-word evaluation
 
 ## Status
-Evaluation gate. **Wake detection is not implemented.** No microphone service is enabled.
+Reconciliation slice. A discard-only, user-started microphone foreground service is implemented.
+**Wake detection is not implemented.** No engine or model is bundled.
 
 ## Target
 - Android 11 / API 30, ARM64, Vivo 1901 with limited RAM.
@@ -16,7 +17,8 @@ Evaluation gate. **Wake detection is not implemented.** No microphone service is
 4. **Custom model:** Requires data, training/evaluation, model licensing, accuracy targets, and device performance tests. Not currently practical to assume without those inputs.
 
 ## Recommendation
-Do not commit a detector dependency or model until custom-phrase capability, licenses, and device fit are verified. Next, implement an engine-independent state contract and foreground-service lifecycle around the selected detector.
+Do not commit a detector dependency or model until custom-phrase capability, licenses, and device fit are verified.
+The implemented Android seam is engine-neutral, but no ASR/recognition result is used for wake detection.
 
 ## Runtime safety requirements
 - Explicit permission and user-started session.
@@ -34,4 +36,4 @@ Do not commit a detector dependency or model until custom-phrase capability, lic
 - Physical Vivo 1901 test for permissions, notification, start/stop, OS-allowed screen-off behavior, false activations, heat/battery and OEM restrictions. CI is not device validation.
 
 ## Decision
-**Evaluation only; no wake-word capability is claimed.**
+**No wake-word capability is claimed.** The active implementation captures and discards audio.

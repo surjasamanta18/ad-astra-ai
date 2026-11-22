@@ -338,11 +338,58 @@ fun ToolsScreen(repo: AstraRepository) {
 
 @Composable
 fun WakeListeningControls() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val listeningState by com.astra.agent.voice.AstraListeningSession.state.collectAsStateWithLifecycle()
+    var pendingStart by remember { mutableStateOf(false) }
+    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && pendingStart) {
+            pendingStart = false
+            try {
+                val intent = Intent(context, com.astra.agent.voice.AstraListeningService::class.java)
+                if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+            } catch (error: Exception) {
+                com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.FAILED, "Unable to start: ${error.message ?: "unknown error"}")
+            }
+        } else {
+            pendingStart = false
+            com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.PERMISSION_DENIED, "Permission denied - microphone remains off")
+        }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && pendingStart) {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            pendingStart = false
+            com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.STOPPED, "Notification permission denied - session not started")
+        }
+    }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Wake listening", fontWeight = FontWeight.Bold)
-            Text("Always-on wake detection is not available yet. This foundation has been paused until microphone permission handling, microphone foreground-service rules, and real wake-word detection are implemented and tested.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Microphone is not running.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Microphone session", fontWeight = FontWeight.Bold)
+            Text("Explicit, visible capture only. Audio samples are discarded; this does not detect 'Hey Ad Astra'. Stop using this button or the notification.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(listeningState.message, color = if (listeningState.status == com.astra.agent.voice.ListeningSessionStatus.ACTIVE) Electric else MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(
+                enabled = listeningState.status != com.astra.agent.voice.ListeningSessionStatus.ACTIVE &&
+                    listeningState.status != com.astra.agent.voice.ListeningSessionStatus.STARTING,
+                onClick = {
+                    pendingStart = true
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Start visible session") }
+            OutlinedButton(
+                enabled = listeningState.status == com.astra.agent.voice.ListeningSessionStatus.ACTIVE ||
+                    listeningState.status == com.astra.agent.voice.ListeningSessionStatus.STARTING,
+                onClick = {
+                    context.stopService(Intent(context, com.astra.agent.voice.AstraListeningService::class.java))
+                    com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.STOPPED, "Microphone session stopped")
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Stop session") }
         }
     }
 }
