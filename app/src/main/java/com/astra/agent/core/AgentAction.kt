@@ -1,5 +1,7 @@
 package com.astra.agent.core
 
+import java.net.URI
+
 /** Typed, bounded action contract for Android integrations. */
 sealed interface AgentAction {
     data class OpenWebPage(val url: String) : AgentAction
@@ -20,9 +22,17 @@ object AgentActionPolicy {
         is AgentAction.ClickVisibleLabel -> { require(action.label.isNotBlank() && action.label.length <= 120) { "Label must be 1–120 characters." }; ActionRisk.EXTERNAL }
         is AgentAction.ScrollWindow -> ActionRisk.EXTERNAL
         is AgentAction.OpenWebPage -> {
-            val uri = android.net.Uri.parse(action.url.trim())
-            require(uri.scheme == "https" && !uri.host.isNullOrBlank()) { "Only valid HTTPS web addresses are supported." }
-            require(action.url.length <= 2048) { "URL is too long." }
+            val rawUrl = action.url.trim()
+            require(rawUrl.length <= 2048) { "URL is too long." }
+            val uri = runCatching { URI(rawUrl) }.getOrElse {
+                throw IllegalArgumentException("Only valid HTTPS web addresses are supported.")
+            }
+            require(
+                uri.isAbsolute &&
+                    uri.scheme.equals("https", ignoreCase = false) &&
+                    !uri.host.isNullOrBlank() &&
+                    uri.userInfo == null
+            ) { "Only valid HTTPS web addresses are supported." }
             ActionRisk.EXTERNAL
         }
     }
