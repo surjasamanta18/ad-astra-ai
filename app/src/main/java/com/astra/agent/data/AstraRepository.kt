@@ -16,6 +16,10 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
  val messages: Flow<List<MessageEntity>> = dao.messages()
  val tasks: Flow<List<TaskEntity>> = dao.tasks()
  val memories: Flow<List<MemoryEntity>> = dao.memories()
+ val executionSessions: Flow<List<ExecutionSessionEntity>> = dao.executionSessions()
+
+ /** Mark stale runs interrupted at app startup; never silently auto-resume. */
+ suspend fun markStaleRunsInterrupted() = dao.markRunningSessionsInterrupted(System.currentTimeMillis())
 
  private fun provider(): Pair<String, OpenAICompatibleProvider> {
   val prefs=context.applicationContext.getSharedPreferences("astra_ai_settings",Context.MODE_PRIVATE)
