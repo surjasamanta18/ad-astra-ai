@@ -31,4 +31,35 @@ class BoundedActionControllerTest {
     fun rejectsInvalidUrl() {
         BoundedActionController.preflight(ActionRequest(AgentAction.OpenWebPage("http://example.com"),"open",true),true)
     }
+
+    @Test fun rejectsMalformedAndUserInfoUrls() {
+        val invalidUrls = listOf(
+            "",
+            "example.com",
+            "ftp://example.com",
+            "https://",
+            "https://user:password@example.com",
+            "https://[invalid",
+        )
+        invalidUrls.forEach { url ->
+            assertTrue(
+                "Expected URL to be rejected: $url",
+                runCatching {
+                    BoundedActionController.preflight(
+                        ActionRequest(AgentAction.OpenWebPage(url), "open", true),
+                        true,
+                    )
+                }.isFailure,
+            )
+        }
+    }
+
+    @Test fun acceptsApprovedHttpsUrlWithoutCredentials() {
+        assertNull(
+            BoundedActionController.preflight(
+                ActionRequest(AgentAction.OpenWebPage("https://example.com/path"), "open", true),
+                true,
+            ),
+        )
+    }
 }

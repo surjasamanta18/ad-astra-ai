@@ -27,6 +27,26 @@ class SecureCredentialStoreTest {
         assertTrue(runCatching { store.delete(" ") }.isFailure)
     }
 
+    @Test fun rejectsMalformedStoredCredentialWithoutTouchingKeystore() {
+        prefs.edit().putString("provider", "not-an-encrypted-payload").apply()
+
+        assertTrue(runCatching { store.read("provider") }.isFailure)
+    }
+
+    @Test fun deleteAndClearOnlyChangeTheRequestedStore() {
+        prefs.edit()
+            .putString("keep", "value")
+            .putString("remove", "value")
+            .apply()
+
+        store.delete("remove")
+        assertNull(prefs.getString("remove", null))
+        assertEquals("value", prefs.getString("keep", null))
+
+        store.clear()
+        assertEquals(emptyMap<String, *>(), prefs.all)
+    }
+
     /**
      * Android Keystore encryption round-trip coverage must be performed on a real
      * Android device or emulator rather than substituting a host runtime.
