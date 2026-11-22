@@ -1,6 +1,7 @@
 package com.astra.agent.core
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -14,8 +15,10 @@ import javax.crypto.spec.GCMParameterSpec
  * Encrypts provider credentials at rest with an AES-GCM key held by Android Keystore.
  * Values are encrypted before they are persisted in app-private preferences.
  */
-class SecureCredentialStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+class SecureCredentialStore internal constructor(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    )
 
     fun save(providerId: String, apiKey: String) {
         validateProviderId(providerId)
