@@ -91,10 +91,6 @@ class AstraListeningService : Service() {
         if (WakeWordModelGate.verify(this) != WakeWordModelAvailability.AVAILABLE) {
             throw IllegalStateException("Wake-word model verification failed")
         }
-        wakeWordDetector = SherpaWakeWordDetector(this)
-        wakeWordDetector?.start {
-            AstraListeningSession.detected()
-        }
         val rate = 16000
         val size = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (size <= 0) throw IllegalStateException("Audio buffer unavailable")
@@ -105,6 +101,10 @@ class AstraListeningService : Service() {
         }
         recorder = audio
         try {
+            wakeWordDetector = SherpaWakeWordDetector(this)
+            wakeWordDetector?.start {
+                AstraListeningSession.detected()
+            }
             audio.startRecording()
             running = true
             AstraListeningSession.active()
@@ -161,6 +161,8 @@ class AstraListeningService : Service() {
             }, "AstraMicCapture").also { it.start() }
         } catch (error: Exception) {
             running = false
+            try { wakeWordDetector?.release() } catch (_: Exception) {}
+            wakeWordDetector = null
             try { audio.stop() } catch (_: Exception) {}
             audio.release()
             recorder = null
@@ -214,6 +216,7 @@ class AstraListeningService : Service() {
             else -> AstraListeningSession.stopped(message)
         }
 
+        try { wakeWordDetector?.stop() } catch (_: Exception) {}
         try { audio?.stop() } catch (_: Exception) {}
         if (thread != null && thread !== Thread.currentThread()) {
             try { thread.join(1000) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }

@@ -1,6 +1,7 @@
 package com.astra.agent.voice
 
 import android.content.Context
+import android.os.SystemClock
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -11,11 +12,11 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 class SherpaWakeWordDetector(
     context: Context,
     private val cooldownMs: Long = 3000L,
-    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val clockMillis: () -> Long = { SystemClock.elapsedRealtime() },
 ) : WakeWordDetector {
     private val modelDir = "wake_word/app"
-    private val spotter: KeywordSpotter
-    private val stream: OnlineStream
+    private var spotter: KeywordSpotter? = null
+    private var stream: OnlineStream? = null
     private var callback: (() -> Unit)? = null
     private val limiter = DetectionLimiter(cooldownMs, clockMillis)
 
@@ -41,22 +42,33 @@ class SherpaWakeWordDetector(
             keywordsThreshold = 0.35f,
             numTrailingBlanks = 2,
         )
-        spotter = KeywordSpotter(context.assets, config)
-        stream = spotter.createStream()
+        try {
+            spotter = KeywordSpotter(context.assets, config)
+            stream = spotter!!.createStream()
+        } catch (error: Throwable) {
+            stream?.release()
+            stream = null
+            spotter?.release()
+            spotter = null
+            throw error
+        }
     }
 
     override fun start(onDetected: () -> Unit) {
+        limiter.reset()
         callback = onDetected
     }
 
     fun accept(shorts: ShortArray) {
         if (callback == null) return
+        val activeSpotter = spotter ?: return
+        val activeStream = stream ?: return
         val floats = FloatArray(shorts.size) { index -> shorts[index] / 32768.0f }
-        stream.acceptWaveform(floats, 16000)
-        while (spotter.isReady(stream)) {
-            spotter.decode(stream)
-            val keyword = spotter.getResult(stream).keyword.trim()
-            spotter.reset(stream)
+        activeStream.acceptWaveform(floats, 16000)
+        while (activeSpotter.isReady(activeStream)) {
+            activeSpotter.decode(activeStream)
+            val keyword = activeSpotter.getResult(activeStream).keyword.trim()
+            activeSpotter.reset(activeStream)
             if (keyword.isNotEmpty()) {
                 if (limiter.accept()) {
                     callback?.invoke()
@@ -67,11 +79,15 @@ class SherpaWakeWordDetector(
 
     override fun stop() {
         callback = null
+        limiter.reset()
     }
 
     override fun release() {
         callback = null
-        stream.release()
-        spotter.release()
+        limiter.reset()
+        stream?.release()
+        stream = null
+        spotter?.release()
+        spotter = null
     }
 }
