@@ -364,7 +364,7 @@ fun WakeListeningControls() {
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Microphone session", fontWeight = FontWeight.Bold)
-            Text("Explicit, visible capture only. Audio samples are discarded; this does not detect 'Hey Ad Astra'. Stop using this button or the notification.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Explicit, visible capture only. Audio samples are discarded; 'Hey Ad Astra' recognition is not active because no licensed, redistributable phrase model is bundled.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(listeningState.message, color = if (listeningState.status == com.astra.agent.voice.ListeningSessionStatus.ACTIVE) Electric else MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 enabled = listeningState.canStart,

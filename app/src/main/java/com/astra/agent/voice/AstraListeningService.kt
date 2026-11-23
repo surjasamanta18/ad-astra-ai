@@ -25,7 +25,8 @@ import androidx.core.content.ContextCompat
 
 /**
  * Explicitly started, visible microphone session. Samples are discarded and never saved,
- * uploaded, or interpreted. Wake-word detection is not implemented here.
+ * uploaded, or interpreted. Wake-word detection remains disabled until a licensed,
+ * redistributable "Hey Ad Astra" model is bundled and verified.
  */
 class AstraListeningService : Service() {
     private val lifecycleLock = Any()

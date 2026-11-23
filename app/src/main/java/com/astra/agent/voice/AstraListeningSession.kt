@@ -86,6 +86,7 @@ object AstraListeningSession {
 }
 
 interface WakeWordDetector {
-    fun start()
+    fun start(onDetected: () -> Unit)
     fun stop()
+    fun release()
 }
