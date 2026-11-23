@@ -21,10 +21,20 @@ class WakeWordModelGateTest {
     }
 
     @Test
-    fun exactLicensedAssetNameIsAcceptedByTheAvailabilityGate() {
+    fun exactAssetNameWithoutVerifiedManifestRemainsUnavailable() {
         assertEquals(
-            WakeWordModelAvailability.AVAILABLE,
+            WakeWordModelAvailability.INVALID,
             WakeWordModelGate.check(setOf(WakeWordModelGate.REQUIRED_ASSET)),
+        )
+    }
+
+    @Test
+    fun assetAndManifestNamesStillDoNotApproveAnUnverifiedModel() {
+        assertEquals(
+            WakeWordModelAvailability.INVALID,
+            WakeWordModelGate.check(
+                setOf(WakeWordModelGate.REQUIRED_ASSET, WakeWordModelGate.REQUIRED_MANIFEST),
+            ),
         )
     }
 }
