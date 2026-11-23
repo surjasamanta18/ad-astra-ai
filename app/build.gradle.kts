@@ -7,13 +7,23 @@ plugins {
 android {
     namespace = "com.astra.agent"
     compileSdk = 35
-    defaultConfig { applicationId = "com.astra.agent"; minSdk = 26; targetSdk = 35; versionCode = 2; versionName = "0.2.0" }
+    defaultConfig {
+        applicationId = "com.astra.agent"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 2
+        versionName = "0.2.0"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
 kapt { correctErrorTypes = true }
 dependencies {
+    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
