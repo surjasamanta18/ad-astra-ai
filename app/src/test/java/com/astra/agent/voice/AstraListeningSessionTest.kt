@@ -127,4 +127,13 @@ class AstraListeningSessionTest {
         assertEquals(false, AstraListeningSession.state.value.canStop)
         assertEquals(true, AstraListeningSession.startRequested())
     }
+
+    @Test
+    fun detectorInitializationFailureMapsToFailedState() {
+        AstraListeningSession.failed("Wake-word model initialization failed")
+        assertEquals(ListeningSessionStatus.FAILED, AstraListeningSession.state.value.status)
+        assertEquals("Wake-word model initialization failed", AstraListeningSession.state.value.message)
+        assertEquals(true, AstraListeningSession.state.value.canStart)
+        assertEquals(false, AstraListeningSession.state.value.canStop)
+    }
 }

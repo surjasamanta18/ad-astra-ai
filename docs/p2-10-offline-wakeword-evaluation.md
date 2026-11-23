@@ -4,6 +4,12 @@
 Reconciliation slice. A discard-only, user-started microphone foreground service is implemented.
 **Wake detection is not implemented.** No engine or model is bundled.
 
+## Evidence-backed recommendation
+
+**No engine is approved for integration yet.** openWakeWord is the strongest candidate for
+technical fit, but approval requires a "Hey Ad Astra" model whose redistribution and
+commercial-use terms are explicitly compatible with this project.
+
 ## Target
 - Android 11 / API 30, ARM64, Vivo 1901 with limited RAM.
 - Wake phrase: "Hey Ad Astra".
@@ -37,3 +43,24 @@ The implemented Android seam is engine-neutral, but no ASR/recognition result is
 
 ## Decision
 **No wake-word capability is claimed.** The active implementation captures and discards audio.
+
+## License and platform evidence
+
+- openWakeWord framework code is Apache-2.0.
+- openWakeWord's included pretrained models are CC BY-NC-SA 4.0, so they are not a
+  defensible default for unrestricted redistribution or commercial use.
+- The Android community port identified for evaluation requires Android API 26+, uses
+  16 kHz mono PCM and ONNX Runtime, and claims ARM64 support through Android ONNX Runtime.
+  It has no API key or network dependency, but no "Hey Ad Astra" model is available.
+- A custom openWakeWord ONNX model can be trained, but a trained artifact, its provenance,
+  redistribution terms, threshold, false-positive and miss-rate evidence are prerequisites.
+- Porcupine supports custom Android keywords but requires a Picovoice AccessKey and account
+  credentials at initialization. It therefore does not meet the API-key-free requirement.
+- Vosk is Apache-2.0 and offline, but its small Android transcription models are roughly
+  40-50 MB and use approximately 300 MB at runtime, making continuous wake detection a
+  poor fit for the limited-RAM target. A keyword spotter was not identified with equal
+  evidence of smaller model fit.
+
+This project must not bundle unlicensed or uncertain model weights. The existing Android
+interface, foreground lifecycle and UI remain intentionally discard-only until a valid
+model and license are supplied.
