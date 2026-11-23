@@ -2,12 +2,7 @@ package com.astra.agent.core
 
 import org.junit.Assert.*
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class BoundedActionControllerTest {
     @Test fun refusesExternalActionWithoutApproval() {
         assertEquals("Not executed: approval required.",
@@ -35,5 +30,36 @@ class BoundedActionControllerTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidUrl() {
         BoundedActionController.preflight(ActionRequest(AgentAction.OpenWebPage("http://example.com"),"open",true),true)
+    }
+
+    @Test fun rejectsMalformedAndUserInfoUrls() {
+        val invalidUrls = listOf(
+            "",
+            "example.com",
+            "ftp://example.com",
+            "https://",
+            "https://user:password@example.com",
+            "https://[invalid",
+        )
+        invalidUrls.forEach { url ->
+            assertTrue(
+                "Expected URL to be rejected: $url",
+                runCatching {
+                    BoundedActionController.preflight(
+                        ActionRequest(AgentAction.OpenWebPage(url), "open", true),
+                        true,
+                    )
+                }.isFailure,
+            )
+        }
+    }
+
+    @Test fun acceptsApprovedHttpsUrlWithoutCredentials() {
+        assertNull(
+            BoundedActionController.preflight(
+                ActionRequest(AgentAction.OpenWebPage("https://example.com/path"), "open", true),
+                true,
+            ),
+        )
     }
 }

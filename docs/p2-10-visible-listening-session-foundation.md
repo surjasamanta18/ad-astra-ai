@@ -36,4 +36,7 @@ The chosen engine remains undecided pending custom phrase (“Hey Ad Astra”) s
 7. CI build and unit tests.
 
 ## Status
-This document is a scope and safety gate only. No service, microphone capture, model, wake-word detection, or APK/device test is added in this commit.
+The reconciled implementation provides the visible microphone lifecycle foundation:
+explicit start, foreground notification, in-app and notification Stop controls, audio-focus interruption stop,
+permission-loss checks, foreground-service cleanup, and engine-neutral detector interfaces.
+It does not add wake-word recognition or persist/interpret audio.
