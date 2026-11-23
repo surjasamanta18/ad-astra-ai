@@ -35,4 +35,129 @@ class AIProviderTest {
             OpenAICompatibleConfig("https://example.com", "model", "key", readTimeoutMs = 70_000).validate()
         }.isFailure)
     }
+
+    @Test
+    fun endpointNormalizesBaseAndChatCompletionPaths() {
+        assertEquals(
+            "https://api.example.com/v1/chat/completions",
+            OpenAICompatibleConfig("https://api.example.com/v1/", "model", "key").normalizedEndpoint()
+        )
+        assertEquals(
+            "https://api.example.com/v1/chat/completions",
+            OpenAICompatibleConfig("https://api.example.com/v1/chat/completions", "model", "key").normalizedEndpoint()
+        )
+    }
+
+    @Test
+    fun endpointRejectsCredentialsQueryAndFragment() {
+        listOf(
+            "https://user:pass@example.com/v1",
+            "https://example.com/v1?key=secret",
+            "https://example.com/v1#secret"
+        ).forEach { endpoint ->
+            assertTrue(runCatching {
+                OpenAICompatibleConfig(endpoint, "model", "key").validate()
+            }.isFailure)
+        }
+    }
+
+    @Test
+    fun malformedUrlsAreRejected() {
+        listOf(
+            "",
+            " ",
+            "not-a-url",
+            "https://",
+            "https://exa mple.com/v1",
+            "https://example.com:abc/v1",
+            "https:///v1",
+            "https://example.com/v1?key=sk-secret",
+            "https://example.com/v1#fragment",
+            "https://[not-ip]/v1"
+        ).forEach { endpoint ->
+            assertTrue("Expected rejection: $endpoint", runCatching {
+                OpenAICompatibleConfig(endpoint, "model", "key").validate()
+            }.isFailure)
+        }
+    }
+
+    @Test
+    fun invalidHostFormsAreRejected() {
+        listOf(
+            "https://-bad.example.com/v1",
+            "https://bad-.example.com/v1",
+            "https://bad_host.example.com/v1",
+            "https://999.999.999.999/v1",
+            "https://example..com/v1",
+            "https://user:password@example.com/v1"
+        ).forEach { endpoint ->
+            assertTrue(runCatching {
+                OpenAICompatibleConfig(endpoint, "model", "key").validate()
+            }.isFailure)
+        }
+    }
+
+    @Test
+    fun invalidAndTraversalPathsAreRejected() {
+        listOf(
+            "https://example.com/v1//chat/completions",
+            "https://example.com/v1/../chat/completions",
+            "https://example.com/v1/%2e%2e/chat/completions",
+            "https://example.com/chat/completions/extra",
+            "https://example.com/v1\\chat\\completions"
+        ).forEach { endpoint ->
+            assertTrue(runCatching {
+                OpenAICompatibleConfig(endpoint, "model", "key").validate()
+            }.isFailure)
+        }
+    }
+
+    @Test
+    fun trailingSlashNormalizationIsStable() {
+        listOf(
+            "https://example.com",
+            "https://example.com/",
+            "https://example.com/v1",
+            "https://example.com/v1/"
+        ).forEach { endpoint ->
+            val normalized = OpenAICompatibleConfig(endpoint, "model", "key").normalizedEndpoint()
+            assertEquals("https://example.com/v1/chat/completions".takeIf {
+                endpoint.contains("/v1")
+            } ?: "https://example.com/chat/completions", normalized)
+        }
+        assertEquals(
+            "https://example.com/v1/chat/completions",
+            OpenAICompatibleConfig("https://example.com/v1/chat/completions////", "model", "key").normalizedEndpoint()
+        )
+    }
+
+    @Test
+    fun credentialsNeverEnterValidationMessages() {
+        val endpoint = "https://example.com/v1?api_key=test-secret"
+        val error = runCatching {
+            OpenAICompatibleConfig(endpoint, "model", "test-api-key").validate()
+        }.exceptionOrNull()
+        val text = error?.message.orEmpty()
+        assertTrue(text.isNotBlank())
+        assertTrue(!text.contains("test-secret"))
+        assertTrue(!text.contains("test-api-key"))
+    }
+
+    @Test
+    fun httpFailureKindsAreSpecificAndSafe() {
+        val cases = mapOf(
+            401 to AIProviderFailureKind.AUTHENTICATION,
+            403 to AIProviderFailureKind.PERMISSION,
+            404 to AIProviderFailureKind.NOT_FOUND,
+            429 to AIProviderFailureKind.QUOTA,
+            500 to AIProviderFailureKind.SERVER,
+            418 to AIProviderFailureKind.INVALID_RESPONSE
+        )
+        cases.forEach { (status, kind) ->
+            val error = OpenAICompatibleProvider.httpFailure(status)
+            assertEquals(kind, error.kind)
+            assertTrue(!error.message.orEmpty().contains("api_key"))
+            assertTrue(!error.message.orEmpty().contains("Authorization"))
+        }
+    }
 }
