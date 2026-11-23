@@ -23,9 +23,11 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
 
  private fun provider(): Pair<String, OpenAICompatibleProvider> {
   val prefs=context.applicationContext.getSharedPreferences("astra_ai_settings",Context.MODE_PRIVATE)
-  val endpoint=prefs.getString("endpoint","https://api.openai.com/v1/chat/completions").orEmpty().trim()
-  val model=prefs.getString("model","gpt-4o-mini").orEmpty().trim()
+  val endpoint=prefs.getString("endpoint", "").orEmpty().trim()
+  val model=prefs.getString("model", "").orEmpty().trim()
   val key=SecureCredentialStore(context).read("openai-compatible")
+  if(endpoint.isBlank()) throw IllegalStateException("No API endpoint configured. Open AI Provider settings.")
+  if(model.isBlank()) throw IllegalStateException("No AI model configured. Open AI Provider settings.")
   if(key.isNullOrBlank()) throw IllegalStateException("No API key saved. Open AI Provider settings and save your key.")
   return model to OpenAICompatibleProvider(OpenAICompatibleConfig(endpoint,model,key))
  }

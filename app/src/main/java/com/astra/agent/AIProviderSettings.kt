@@ -18,8 +18,8 @@ fun AIProviderSettings() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("astra_ai_settings", Context.MODE_PRIVATE) }
     val store = remember { SecureCredentialStore(context) }
-    var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions") ?: "") }
-    var model by remember { mutableStateOf(prefs.getString("model", "gpt-4o-mini") ?: "") }
+    var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "") ?: "") }
+    var model by remember { mutableStateOf(prefs.getString("model", "") ?: "") }
     var apiKey by remember { mutableStateOf("") }
     var keySaved by remember { mutableStateOf(runCatching { store.read(PROVIDER_ID) != null }.getOrDefault(false)) }
     var status by remember { mutableStateOf("") }
@@ -28,17 +28,19 @@ fun AIProviderSettings() {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("AI Provider", style = MaterialTheme.typography.headlineSmall)
-        Text("Configure an OpenAI-compatible HTTPS endpoint. Your API key is encrypted using Android Keystore.", style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(endpoint, { endpoint = it }, label = { Text("API endpoint") }, modifier = Modifier.fillMaxWidth())
+        Text("Enter an OpenAI-compatible HTTPS endpoint and model. Paste the key only into this field; it is encrypted using Android Keystore and is never added to the APK.", style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(endpoint, { endpoint = it }, label = { Text("API endpoint (provider base or /chat/completions)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(model, { model = it }, label = { Text("Model name") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(apiKey, { apiKey = it }, label = { Text(if (keySaved) "New API key (optional)" else "API key") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         Text(if (keySaved) "A key is saved securely. Enter a replacement key to rotate it." else "No key saved yet.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy && endpoint.startsWith("https://") && model.isNotBlank() && apiKey.isNotBlank(), onClick = {
+            Button(enabled = !busy && endpoint.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank(), onClick = {
                 status = ""
                 try {
+                    val normalizedEndpoint = OpenAICompatibleConfig(endpoint.trim(), model.trim(), apiKey.trim()).normalizedEndpoint()
                     store.save(PROVIDER_ID, apiKey.trim())
-                    prefs.edit().putString("endpoint", endpoint.trim()).putString("model", model.trim()).apply()
+                    prefs.edit().putString("endpoint", normalizedEndpoint).putString("model", model.trim()).apply()
+                    endpoint = normalizedEndpoint
                     keySaved = true
                     apiKey = ""
                     status = "Configuration saved securely."

@@ -38,3 +38,20 @@ GitHub Actions builds a debug APK and uploads it as an artifact. Locally:
 ./gradlew testDebugUnitTest
 ./gradlew assembleDebug
 ```
+
+## Safe online provider setup
+
+The app does not include or automatically create an API key. Before using AI chat:
+
+1. Create or choose an account with a provider that offers an OpenAI-compatible
+   `chat/completions` HTTPS API.
+2. Create a restricted, low-spending-limit API key on that provider.
+3. Open **Settings**, then **AI Provider** in the app.
+4. Enter the provider's HTTPS base URL or full chat-completions URL, and the exact model name.
+5. Paste the key only into the password field and choose **Save securely**.
+6. Choose **Test connection**. No key should be written into source files, logs, commits,
+   screenshots, or the APK.
+
+The key is encrypted with an Android Keystore-backed AES-GCM key in app-private storage.
+Use **Delete saved key** to remove it. Never enter keys into issues, pull requests, chat,
+or build variables for this project.
