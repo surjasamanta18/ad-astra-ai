@@ -44,7 +44,7 @@ fun AIProviderSettings() {
                     keySaved = true
                     apiKey = ""
                     status = "Configuration saved securely."
-                } catch (e: Exception) { status = e.message ?: "Could not save credentials." }
+                } catch (_: Exception) { status = "Could not save credentials or configuration safely." }
             }) { Text("Save securely") }
             OutlinedButton(enabled = !busy && endpoint.startsWith("https://") && model.isNotBlank() && (apiKey.isNotBlank() || keySaved), onClick = {
                 busy = true; status = "Testing connection…"
@@ -52,8 +52,8 @@ fun AIProviderSettings() {
                     try {
                         val key = if (apiKey.isNotBlank()) apiKey.trim() else store.read(PROVIDER_ID).orEmpty()
                         val provider = OpenAICompatibleProvider(OpenAICompatibleConfig(endpoint.trim(), model.trim(), key))
-                        val result = provider.complete(AICompletionRequest(model.trim(), listOf(AIMessage("user", "Reply with the word connected.")), maxTokens = 30))
-                        status = "Connection successful: " + result.text.take(120)
+                        provider.complete(AICompletionRequest(model.trim(), listOf(AIMessage("user", "Reply with the word connected.")), maxTokens = 30))
+                        status = "Connection successful."
                     } catch (e: AIProviderException) {
                         status = when (e.kind) {
                             AIProviderFailureKind.INVALID_ENDPOINT -> "Invalid endpoint: " + e.message
@@ -75,7 +75,7 @@ fun AIProviderSettings() {
         }
         OutlinedButton(onClick = {
             try { store.delete(PROVIDER_ID); keySaved = false; apiKey = ""; status = "Saved key deleted." }
-            catch (e: Exception) { status = e.message ?: "Could not delete key." }
+            catch (_: Exception) { status = "Could not delete the saved key." }
         }) { Text("Delete saved key") }
         if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary)
         Divider()
