@@ -24,9 +24,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Explicitly started, visible microphone session. Samples are discarded and never saved,
- * uploaded, or interpreted. Wake-word detection remains disabled until a licensed,
- * redistributable "Hey Ad Astra" model is bundled and verified.
+ * Explicitly started, visible microphone session. Raw samples are processed only in memory
+ * for local wake-word inference and are never saved or uploaded.
  */
 class AstraListeningService : Service() {
     private val lifecycleLock = Any()
@@ -37,6 +36,7 @@ class AstraListeningService : Service() {
     private var captureThread: Thread? = null
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var wakeWordDetector: SherpaWakeWordDetector? = null
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focus ->
         if (focus == AudioManager.AUDIOFOCUS_LOSS ||
@@ -88,6 +88,9 @@ class AstraListeningService : Service() {
 
     private fun startCapture() {
         if (running || captureThread?.isAlive == true) return
+        if (WakeWordModelGate.verify(this) != WakeWordModelAvailability.AVAILABLE) {
+            throw IllegalStateException("Wake-word model verification failed")
+        }
         val rate = 16000
         val size = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (size <= 0) throw IllegalStateException("Audio buffer unavailable")
@@ -98,6 +101,10 @@ class AstraListeningService : Service() {
         }
         recorder = audio
         try {
+            wakeWordDetector = SherpaWakeWordDetector(this)
+            wakeWordDetector?.start {
+                AstraListeningSession.detected()
+            }
             audio.startRecording()
             running = true
             AstraListeningSession.active()
@@ -133,7 +140,7 @@ class AstraListeningService : Service() {
                             }
                             continue
                         }
-                        // Deliberately discard all captured samples.
+                        wakeWordDetector?.accept(buffer.copyOf(count))
                     }
                 } catch (_: Exception) {
                     if (running) {
@@ -154,6 +161,8 @@ class AstraListeningService : Service() {
             }, "AstraMicCapture").also { it.start() }
         } catch (error: Exception) {
             running = false
+            try { wakeWordDetector?.release() } catch (_: Exception) {}
+            wakeWordDetector = null
             try { audio.stop() } catch (_: Exception) {}
             audio.release()
             recorder = null
@@ -207,11 +216,16 @@ class AstraListeningService : Service() {
             else -> AstraListeningSession.stopped(message)
         }
 
+        try { wakeWordDetector?.stop() } catch (_: Exception) {}
         try { audio?.stop() } catch (_: Exception) {}
         if (thread != null && thread !== Thread.currentThread()) {
             try { thread.join(1000) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
         }
         try { audio?.release() } catch (_: Exception) {}
+        try {
+            wakeWordDetector?.release()
+        } catch (_: Exception) {}
+        wakeWordDetector = null
         val manager = audioManager
         if (manager != null) {
             if (Build.VERSION.SDK_INT >= 26) {
@@ -252,7 +266,7 @@ class AstraListeningService : Service() {
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(openPending)
             .setContentTitle("Ad Astra microphone session active")
-            .setContentText("Microphone is on. Audio samples are discarded.")
+            .setContentText("Microphone is on. Listening locally for Hey Ad Astra.")
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopPending)

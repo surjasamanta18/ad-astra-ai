@@ -49,8 +49,19 @@ object AstraListeningSession {
         synchronized(lock) {
             mutableState.value = ListeningSessionState(
                 ListeningSessionStatus.ACTIVE,
-                "Microphone active - samples are discarded",
+                "Microphone active - listening locally for Hey Ad Astra",
             )
+        }
+    }
+
+    fun detected() {
+        synchronized(lock) {
+            if (mutableState.value.status == ListeningSessionStatus.ACTIVE) {
+                mutableState.value = ListeningSessionState(
+                    ListeningSessionStatus.ACTIVE,
+                    "Hey Ad Astra detected - command session ready",
+                )
+            }
         }
     }
 

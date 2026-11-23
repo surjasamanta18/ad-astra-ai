@@ -1,14 +1,18 @@
 # P2.10 — Offline wake-word evaluation
 
 ## Status
-Reconciliation slice. A discard-only, user-started microphone foreground service is implemented.
-**Wake detection is not implemented.** No engine or model is bundled.
+A genuine user-started, foreground-visible offline KWS integration is implemented with
+Sherpa-ONNX and an English GigaSpeech Zipformer KWS model. The exact custom phrase is
+configured as "Hey Ad Astra". Runtime inference is local and no raw audio is persisted
+or uploaded.
 
 ## Evidence-backed recommendation
 
-**No engine is approved for integration yet.** openWakeWord is the strongest candidate for
-technical fit, but approval requires a "Hey Ad Astra" model whose redistribution and
-commercial-use terms are explicitly compatible with this project.
+**Selected engine:** Sherpa-ONNX v2.0.3, pinned as a 50 MB Android AAR.
+**Selected model:** `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile`,
+an official 3.3M-parameter Zipformer KWS model trained on GigaSpeech XL and exported to
+INT8 ONNX for mobile inference. It supports runtime custom keyword phrases and needs no
+new retraining for "Hey Ad Astra".
 
 ## Target
 - Android 11 / API 30, ARM64, Vivo 1901 with limited RAM.
@@ -62,8 +66,9 @@ The implemented Android seam is engine-neutral, but no ASR/recognition result is
   evidence of smaller model fit.
 
 This project must not bundle unlicensed or uncertain model weights. The existing Android
-interface, foreground lifecycle and UI remain intentionally discard-only until a valid
-model and license are supplied.
+interface, foreground lifecycle and UI now bundle a reviewable Apache-2.0 engine/model
+set. On-device performance and false-trigger rates still require the held-out
+recordings and Vivo 1901 measurements listed below.
 
 ## PCM and evaluation scaffold
 

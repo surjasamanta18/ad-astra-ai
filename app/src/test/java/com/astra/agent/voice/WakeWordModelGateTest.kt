@@ -37,4 +37,22 @@ class WakeWordModelGateTest {
             ),
         )
     }
+
+    @Test
+    fun completeVerifiedAssetSetIsAvailable() {
+        assertEquals(
+            WakeWordModelAvailability.AVAILABLE,
+            WakeWordModelGate.check(
+                setOf(
+                    WakeWordModelGate.REQUIRED_ASSET,
+                    WakeWordModelGate.REQUIRED_MANIFEST,
+                    "wake_word/app/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                    "wake_word/app/decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+                    "wake_word/app/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                    "wake_word/app/tokens.txt",
+                    "wake_word/app/bpe.model",
+                ),
+            ),
+        )
+    }
 }
