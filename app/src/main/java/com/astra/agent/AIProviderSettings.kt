@@ -54,7 +54,21 @@ fun AIProviderSettings() {
                         val provider = OpenAICompatibleProvider(OpenAICompatibleConfig(endpoint.trim(), model.trim(), key))
                         val result = provider.complete(AICompletionRequest(model.trim(), listOf(AIMessage("user", "Reply with the word connected.")), maxTokens = 30))
                         status = "Connection successful: " + result.text.take(120)
-                    } catch (e: Exception) { status = "Connection failed: " + (e.message ?: "Unknown error") }
+                    } catch (e: AIProviderException) {
+                        status = when (e.kind) {
+                            AIProviderFailureKind.INVALID_ENDPOINT -> "Invalid endpoint: " + e.message
+                            AIProviderFailureKind.AUTHENTICATION -> "Authentication failed: check the API key."
+                            AIProviderFailureKind.PERMISSION -> "Access denied: check key permissions."
+                            AIProviderFailureKind.NOT_FOUND -> "Not found: check the endpoint and model name."
+                            AIProviderFailureKind.QUOTA -> "Quota/rate limit reached: check provider usage or limits."
+                            AIProviderFailureKind.TIMEOUT -> "Network timeout: try again and check the provider."
+                            AIProviderFailureKind.NETWORK -> "Network failure: check internet access and the provider."
+                            AIProviderFailureKind.SERVER -> "Provider server error: try again later."
+                            AIProviderFailureKind.INVALID_RESPONSE -> "Invalid provider response: check compatibility."
+                        }
+                    } catch (_: Exception) {
+                        status = "Connection failed: unexpected client error."
+                    }
                     busy = false
                 }
             }) { Text(if (busy) "Testing…" else "Test connection") }
