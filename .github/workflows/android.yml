@@ -62,7 +62,8 @@ jobs:
 
   api30-install:
     needs: build
-    runs-on: macos-14
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -74,6 +75,11 @@ jobs:
         with:
           name: ad-astra-debug-apk
           path: app/build/outputs/apk/debug
+      - name: Verify KVM is available
+        run: |
+          set -euo pipefail
+          ls -l /dev/kvm
+          echo 'KVM accelerator is available'
       - name: Run Android 11 API 30 emulator installation test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -81,7 +87,6 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_2
-          disable-linux-hw-accel: true
           emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim
           emulator-boot-timeout: 600
           script: |
