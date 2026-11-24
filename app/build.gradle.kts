@@ -17,6 +17,14 @@ android {
             abiFilters += listOf("arm64-v8a")
         }
     }
+    // Keep both legacy JAR (v1) and modern APK (v2) signatures.
+    // Some OEM package installers are less tolerant of v2-only debug APKs.
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
