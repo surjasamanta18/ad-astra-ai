@@ -33,6 +33,9 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           test -s "$APK"
           unzip -t "$APK"
+          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -l "$APK" | grep -F "lib/$ABI/" >/dev/null
+          done
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.astra.agent'"
           echo "$BADGING" | grep -F "sdkVersion:'26'"
@@ -42,6 +45,41 @@ jobs:
           # APK Signature Scheme v2 is supported on Android 7.0+ (including Android 11).
           echo "$SIGNATURE" | grep -F "Verified using v2 scheme (APK Signature Scheme v2): true"
           sha256sum "$APK"
+      - name: Capture API 30 emulator details
+        run: |
+          echo "Waiting for emulator verification in the next step"
+      - name: Run Android 11 API 30 emulator installation test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          script: |
+            set +e
+            echo "Emulator ABI:"
+            adb shell getprop ro.product.cpu.abi
+            echo "Android SDK:"
+            adb shell getprop ro.build.version.sdk
+            adb logcat -c
+            adb install -r app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee package-install.txt
+            INSTALL_STATUS=${PIPESTATUS[0]}
+            echo "adb install exit status: $INSTALL_STATUS"
+            adb logcat -d -b all -t 5000 | grep -E "PackageManager|PackageInstaller|INSTALL_|pm:" | tee package-manager.log || true
+            if [ "$INSTALL_STATUS" -ne 0 ]; then
+              exit "$INSTALL_STATUS"
+            fi
+            adb shell pm path com.astra.agent
+            adb shell dumpsys package com.astra.agent | grep -E "versionName=|versionCode=|targetSdk=|minSdk=" | head -20
+      - name: Upload Package Manager diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android11-package-manager-diagnostics
+          if-no-files-found: warn
+          path: |
+            package-install.txt
+            package-manager.log
       - uses: actions/upload-artifact@v4
         with:
           name: ad-astra-debug-apk
