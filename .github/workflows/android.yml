@@ -25,12 +25,22 @@ jobs:
         run: ./gradlew testDebugUnitTest
       - name: Build debug APK
         run: ./gradlew assembleDebug
-      - name: Verify APK archive and signature
+      - name: Verify APK archive, Android compatibility, and signatures
         run: |
+          set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           test -s "$APK"
           unzip -t "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.astra.agent'"
+          echo "$BADGING" | grep -F "sdkVersion:'26'"
+          echo "$BADGING" | grep -F "targetSdkVersion:'35'"
+          SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          echo "$SIGNATURE"
+          # APK Signature Scheme v2 is supported on Android 7.0+ (including Android 11).
+          echo "$SIGNATURE" | grep -F "Verified using v2 scheme (APK Signature Scheme v2): true"
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
