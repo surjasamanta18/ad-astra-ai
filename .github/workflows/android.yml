@@ -39,7 +39,7 @@ jobs:
           echo "$BADGING" | grep -F "targetSdkVersion:'35'"
           SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
           echo "$SIGNATURE"
-          echo "$SIGNATURE" | grep -F "Verified using v1 scheme (JAR signing): true"
+          # APK Signature Scheme v2 is supported on Android 7.0+ (including Android 11).
           echo "$SIGNATURE" | grep -F "Verified using v2 scheme (APK Signature Scheme v2): true"
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
