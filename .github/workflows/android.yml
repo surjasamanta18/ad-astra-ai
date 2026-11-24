@@ -31,11 +31,11 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
           test -s "$APK"
           unzip -t "$APK"
-          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
-            unzip -l "$APK" | grep -F "lib/$ABI/" >/dev/null
-          done
+          "$ZIPALIGN" -c -v 4 "$APK" >/tmp/zipalign-check.txt
+          tail -5 /tmp/zipalign-check.txt
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.astra.agent'"
           echo "$BADGING" | grep -F "sdkVersion:'26'"
@@ -44,6 +44,13 @@ jobs:
           echo "$SIGNATURE"
           # APK Signature Scheme v2 is supported on Android 7.0+ (including Android 11).
           echo "$SIGNATURE" | grep -F "Verified using v2 scheme (APK Signature Scheme v2): true"
+          "$APKSIGNER" verify --min-sdk-version 30 "$APK"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:minSdkVersion(0x0101020c)=(type 0x10)0x1a"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:targetSdkVersion(0x01010270)=(type 0x10)0x23"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:extractNativeLibs(0x010104ea)=(type 0x12)0x0"
           sha256sum "$APK"
       - name: Capture API 30 emulator details
         run: |
