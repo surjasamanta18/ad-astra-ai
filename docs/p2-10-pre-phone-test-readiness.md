@@ -20,6 +20,36 @@
 - [ ] Inspect CI logs and generated APK artifact; do not mark device-tested.
 
 ## Physical test sequence (Vivo 1901 / Android 11)
+
+### APK installation verification
+
+1. Enable Developer options and USB debugging on the Vivo 1901.
+2. Unlock the phone and connect it by USB.
+3. Install platform-tools on the verification computer.
+4. Confirm the exact artifact and device:
+   ```sh
+   adb devices -l
+   adb shell getprop ro.build.version.sdk
+   adb shell getprop ro.product.cpu.abi
+   apksigner verify --verbose --print-certs app-debug.apk
+   sha256sum app-debug.apk
+   ```
+5. Clear prior installer/package state only if the existing app is a different-signature debug build:
+   ```sh
+   adb uninstall com.astra.agent
+   ```
+6. Clear the package logs and capture the complete installation:
+   ```sh
+   adb logcat -c
+   adb install -r app-debug.apk 2>&1 | tee package-install.txt
+   adb logcat -d -b all -t 10000 | grep -E "PackageManager|PackageInstaller|INSTALL_|pm:" | tee package-manager.log
+   ```
+7. If installation fails, preserve `package-install.txt`, `package-manager.log`, and the APK SHA-256. Do not infer a parse or ABI code from the installer UI alone.
+8. On success, verify registration and ABI:
+   ```sh
+   adb shell pm path com.astra.agent
+   adb shell dumpsys package com.astra.agent | grep -E "versionName=|versionCode=|targetSdk=|minSdk="
+   ```
 1. Install the CI APK and launch.
 2. Grant microphone permission only when prompted; confirm denied permission leaves capture off.
 3. Start the visible session; confirm ongoing notification is visible.

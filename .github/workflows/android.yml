@@ -47,7 +47,26 @@ jobs:
           sha256sum "$APK"
       - name: Capture API 30 emulator details
         run: |
-          echo "Waiting for emulator verification in the next step"
+          echo "Build complete; API 30 installation test runs on a hardware-accelerated macOS runner"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ad-astra-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+  api30-install:
+    needs: build
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ad-astra-debug-apk
+          path: app/build/outputs/apk/debug
       - name: Run Android 11 API 30 emulator installation test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -55,22 +74,34 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_2
+          disable-linux-hw-accel: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 600
           script: |
-            set +e
-            echo "Emulator ABI:"
-            adb shell getprop ro.product.cpu.abi
-            echo "Android SDK:"
-            adb shell getprop ro.build.version.sdk
+            set -euo pipefail
+
+            EMULATOR_ABI="$(adb shell getprop ro.product.cpu.abi)"
+            EMULATOR_SDK="$(adb shell getprop ro.build.version.sdk)"
+            echo "Emulator ABI: $EMULATOR_ABI"
+            echo "Android SDK: $EMULATOR_SDK"
+            test "$EMULATOR_SDK" = "30"
+            test "$(adb shell getprop sys.boot_completed)" = "1"
+
             adb logcat -c
+            set +e
             adb install -r app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee package-install.txt
             INSTALL_STATUS=${PIPESTATUS[0]}
+            set -e
             echo "adb install exit status: $INSTALL_STATUS"
+
             adb logcat -d -b all -t 5000 | grep -E "PackageManager|PackageInstaller|INSTALL_|pm:" | tee package-manager.log || true
+
             if [ "$INSTALL_STATUS" -ne 0 ]; then
               exit "$INSTALL_STATUS"
             fi
-            adb shell pm path com.astra.agent
-            adb shell dumpsys package com.astra.agent | grep -E "versionName=|versionCode=|targetSdk=|minSdk=" | head -20
+
+            adb shell pm path com.astra.agent | tee package-path.txt
+            adb shell dumpsys package com.astra.agent | grep -E "versionName=|versionCode=|targetSdk=|minSdk=" | tee package-dumpsys.txt
       - name: Upload Package Manager diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -80,7 +111,5 @@ jobs:
           path: |
             package-install.txt
             package-manager.log
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ad-astra-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+            package-path.txt
+            package-dumpsys.txt
