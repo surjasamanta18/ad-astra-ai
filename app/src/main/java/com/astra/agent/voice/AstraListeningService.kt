@@ -69,7 +69,7 @@ class AstraListeningService : Service() {
             startForegroundCompat(buildNotification())
             synchronized(lifecycleLock) {
                 if (stopping) return START_NOT_STICKY
-                if (!requestAudioFocus()) throw IllegalStateException("Audio focus unavailable")
+                // Passive wake-word detection must not take audio focus away from media apps.
                 startCapture()
             }
         } catch (error: Exception) {
@@ -103,7 +103,7 @@ class AstraListeningService : Service() {
         try {
             wakeWordDetector = SherpaWakeWordDetector(this)
             wakeWordDetector?.start {
-                AstraListeningSession.detected()
+                Handler(Looper.getMainLooper()).post { onWakeWordDetected() }
             }
             audio.startRecording()
             running = true
@@ -167,6 +167,60 @@ class AstraListeningService : Service() {
             audio.release()
             recorder = null
             throw error
+        }
+    }
+
+
+    private fun onWakeWordDetected() {
+        if (!running) return
+        AstraListeningSession.detected()
+        postCommandCaptureNotification()
+        try {
+            startActivity(
+                Intent(this, AstraVoiceCommandActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            )
+        } catch (_: Exception) {
+            // Android may block background Activity launches; the notification remains tappable.
+        }
+        stopCapture(ListeningSessionStatus.STOPPED, "Wake word detected - command capture handed off")
+    }
+
+    private fun postCommandCaptureNotification() {
+        val channelId = "astra_voice_handoff"
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                channelId,
+                "Ad Astra voice handoff",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply { description = "Tap to speak after Ad Astra detects its wake phrase." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val openIntent = Intent(this, AstraVoiceCommandActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        )
+        val openPending = PendingIntent.getActivity(
+            this,
+            8403,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        )
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Hey Ad Astra detected")
+            .setContentText("Tap to speak your command.")
+            .setContentIntent(openPending)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .addAction(android.R.drawable.ic_btn_speak_now, "Speak command", openPending)
+            .build()
+        try {
+            getSystemService(NotificationManager::class.java).notify(8403, notification)
+        } catch (_: SecurityException) {
+            // Direct Activity launch may still succeed when notifications are disabled.
         }
     }
 
