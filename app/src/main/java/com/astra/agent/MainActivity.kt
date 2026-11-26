@@ -133,12 +133,13 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
             Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
                 when (secondaryPage) {
                     "memory" -> MemoryScreen(memories, repo) { secondaryPage = null }
+                    "tools" -> ToolsScreen(repo) { secondaryPage = null }
                     else -> when (tab) {
                         0 -> HomeScreen(
                             chat = { tab = 1; secondaryPage = null },
                             tasks = { tab = 2; secondaryPage = null },
                             mem = { secondaryPage = "memory" },
-                            tools = { tab = 4; secondaryPage = null },
+                            tools = { secondaryPage = "tools" },
                             activity = { tab = 3; secondaryPage = null }
                         )
                         1 -> ChatScreen(messages, repo, speak)
@@ -190,8 +191,7 @@ fun HomeScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("YOUR SPACE. YOUR ASSISTANT.", color = Color(0xFF9FC5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Text("A clearer way
-to get things done.", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
+                    Text("A clearer way\\nto get things done.", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
                     Text("Plan, organise and work with Astra from one place.", color = Color(0xFFD2E1F5), fontSize = 13.sp)
                     Button(
                         onClick = chat,
@@ -421,7 +421,7 @@ fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: ()
 }
 
 @Composable
-fun ToolsScreen(repo: AstraRepository) {
+fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var label by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<String?>(null) }
@@ -430,6 +430,7 @@ fun ToolsScreen(repo: AstraRepository) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader("Tool Hub", "Permission-based controls for your Android device.")
+        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Home") }
         Text("Actions are limited and require your confirmation each time. Review the visible screen before confirming.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Enable accessibility service") }
         OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
@@ -517,8 +518,6 @@ fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, repo: AstraReposit
         Spacer(Modifier.height(10.dp))
         ListItem(headlineContent = { Text("Dark appearance") }, supportingContent = { Text("Use a darker navy interface") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
         AIProviderSettings()
-        Spacer(Modifier.height(8.dp))
-        ToolsScreen(repo)
         Spacer(Modifier.height(8.dp))
         WakeListeningControls()
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
