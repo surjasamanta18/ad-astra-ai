@@ -81,6 +81,7 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
  suspend fun clearChat()=dao.clearMessages()
  suspend fun addTask(title:String){ val cleaned=title.trim(); require(cleaned.isNotEmpty()){"Task title must not be blank"}; dao.addTask(TaskEntity(title=cleaned)) }
  suspend fun deleteTask(id:Long)=dao.deleteTask(id)
+ suspend fun setTaskCompleted(id:Long,completed:Boolean)=dao.updateTaskStatus(id,if(completed) "completed" else "queued")
  suspend fun saveMemory(content:String){ val cleaned=content.trim(); require(cleaned.isNotEmpty()){"Memory content must not be blank"}; dao.addMemory(MemoryEntity(content=cleaned)) }
  suspend fun deleteMemory(id:Long)=dao.deleteMemory(id)
 }
