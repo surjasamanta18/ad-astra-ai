@@ -126,8 +126,6 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
         Button(onClick = chat, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Default.Chat, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Open conversation")
         }
-        WakeListeningControls()
-
         Spacer(Modifier.height(25.dp)); Text("QUICK ACCESS", Modifier.align(Alignment.Start), color = Electric, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Quick("Tasks", "Task tracker", tasks, Modifier.weight(1f))
