@@ -13,6 +13,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,9 +38,11 @@ import com.astra.agent.automation.AstraAccessibilityService
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private val Electric = Color(0xFF007BFF)
-private val Deep = Color(0xFF0A254A)
-private val Ice = Color(0xFFDCEBFF)
+private val Electric = Color(0xFF2878E8)
+private val Deep = Color(0xFF071A33)
+private val Ice = Color(0xFFEAF2FF)
+private val AppBackground = Color(0xFFF5F7FB)
+private val AppSurface = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
@@ -78,30 +82,70 @@ class MainActivity : ComponentActivity() {
 fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var dark by remember { mutableStateOf(false) }
+    var secondaryPage by remember { mutableStateOf<String?>(null) }
     val messages by repo.messages.collectAsStateWithLifecycle(initialValue = emptyList())
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Electric) else lightColorScheme(primary = Electric)) {
-        Scaffold(bottomBar = {
-            NavigationBar {
-                val labels = listOf("Home", "Chat", "Tasks", "Memory", "Activity", "Tools", "Settings")
-                val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Bookmark, Icons.Default.History, Icons.Default.Build, Icons.Default.Settings)
-                labels.forEachIndexed { index, label ->
-                    NavigationBarItem(selected = tab == index, onClick = { tab = index },
-                        icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label) })
+    val lightColors = lightColorScheme(
+        primary = Electric, secondary = Deep, background = AppBackground,
+        surface = AppSurface, surfaceVariant = Color(0xFFEDF2F8),
+        onSurface = Color(0xFF152238), onSurfaceVariant = Color(0xFF68768A)
+    )
+    val darkColors = darkColorScheme(
+        primary = Color(0xFF78AEFF), secondary = Color(0xFF9FC5FF),
+        background = Color(0xFF081321), surface = Color(0xFF101F31),
+        surfaceVariant = Color(0xFF1A2C42), onSurface = Color(0xFFEAF1FC),
+        onSurfaceVariant = Color(0xFFA5B4C8)
+    )
+    MaterialTheme(
+        colorScheme = if (dark) darkColors else lightColors,
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(4.dp),
+            small = RoundedCornerShape(8.dp),
+            medium = RoundedCornerShape(12.dp),
+            large = RoundedCornerShape(16.dp),
+            extraLarge = RoundedCornerShape(18.dp)
+        )
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    val labels = listOf("Home", "Chat", "Tasks", "Activity", "Settings")
+                    val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.History, Icons.Default.Settings)
+                    labels.forEachIndexed { index, label ->
+                        NavigationBarItem(
+                            selected = tab == index && secondaryPage == null,
+                            onClick = { tab = index; secondaryPage = null },
+                            icon = { Icon(icons[index], contentDescription = label) },
+                            label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                            alwaysShowLabel = true
+                        )
+                    }
                 }
             }
-        }) { padding ->
+        ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
-                when (tab) {
-                    0 -> HomeScreen({ tab = 1 }, { tab = 2 }, { tab = 3 })
-                    1 -> ChatScreen(messages, repo, speak)
-                    2 -> TaskScreen(tasks, repo)
-                    3 -> MemoryScreen(memories, repo)
-                    4 -> ToolsScreen(repo)
-                    else -> SettingsScreen(dark) { dark = it }
+                when (secondaryPage) {
+                    "memory" -> MemoryScreen(memories, repo) { secondaryPage = null }
+                    else -> when (tab) {
+                        0 -> HomeScreen(
+                            chat = { tab = 1; secondaryPage = null },
+                            tasks = { tab = 2; secondaryPage = null },
+                            mem = { secondaryPage = "memory" },
+                            tools = { tab = 4; secondaryPage = null },
+                            activity = { tab = 3; secondaryPage = null }
+                        )
+                        1 -> ChatScreen(messages, repo, speak)
+                        2 -> TaskScreen(tasks, repo)
+                        3 -> ActivityScreen(sessions)
+                        else -> SettingsScreen(dark, { dark = it }, repo)
+                    }
                 }
             }
         }
@@ -109,42 +153,116 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
 }
 
 @Composable
-fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+fun HomeScreen(
+    chat: () -> Unit,
+    tasks: () -> Unit,
+    mem: () -> Unit,
+    tools: () -> Unit,
+    activity: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column { Text("AD ASTRA", color = Electric, fontWeight = FontWeight.Bold, letterSpacing = 3.sp); Text("Personal assistant", color = MaterialTheme.colorScheme.onSurface) }
-            Spacer(Modifier.weight(1f)); Text("LOCAL", color = Electric, fontSize = 12.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("AD ASTRA", color = Electric, fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp, fontSize = 13.sp)
+                Text("Personal AI assistant", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(7.dp).background(Electric, CircleShape))
+                    Text("READY", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                }
+            }
         }
-        Spacer(Modifier.height(36.dp))
-        Box(Modifier.size(185.dp).background(Brush.radialGradient(listOf(Color(0xFFB8D8FF), Electric, Deep)), CircleShape), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(115.dp).background(Brush.radialGradient(listOf(Color.White, Ice, Electric)), CircleShape))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = Deep)
+        ) {
+            Box(
+                Modifier.fillMaxWidth().background(
+                    Brush.linearGradient(listOf(Color(0xFF102C50), Color(0xFF071A33), Color(0xFF0B2450)))
+                ).padding(20.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("YOUR SPACE. YOUR ASSISTANT.", color = Color(0xFF9FC5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("A clearer way
+to get things done.", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Plan, organise and work with Astra from one place.", color = Color(0xFFD2E1F5), fontSize = 13.sp)
+                    Button(
+                        onClick = chat,
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2F80ED), contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Start a conversation")
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(24.dp))
-        Text("Hello. I'm Astra.", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("Your assistant is ready for a conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = chat, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(18.dp)) {
-            Icon(Icons.Default.Chat, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Open conversation")
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("QUICK ACCESS", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Quick("Tasks", "Your priorities", Icons.Default.Checklist, tasks, Modifier.weight(1f))
+                Quick("Memory", "Saved notes", Icons.Default.Bookmark, mem, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Quick("Activity", "Recent runs", Icons.Default.History, activity, Modifier.weight(1f))
+                Quick("Tools", "Phone controls", Icons.Default.Build, tools, Modifier.weight(1f))
+            }
         }
-        Spacer(Modifier.height(25.dp)); Text("QUICK ACCESS", Modifier.align(Alignment.Start), color = Electric, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Quick("Tasks", "Task tracker", tasks, Modifier.weight(1f))
-            Quick("Memory", "Saved notes", mem, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(22.dp))
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(16.dp)) { Text("BUILD STATUS", color = Electric, fontWeight = FontWeight.Bold); Text("Local UI and database foundations. AI and automation connectors are not active yet.", color = MaterialTheme.colorScheme.onSurface) }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Default.Shield, contentDescription = null, tint = Electric, modifier = Modifier.size(21.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("You stay in control", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                    Text("Phone actions require your permission and confirmation.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                }
+            }
         }
     }
 }
 
 @Composable
-fun Quick(title: String, subtitle: String, go: () -> Unit, modifier: Modifier) {
-    Card(onClick = go, modifier = modifier.height(100.dp), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.Center) { Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface); Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface) }
+fun Quick(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, go: () -> Unit, modifier: Modifier) {
+    Card(
+        onClick = go,
+        modifier = modifier.height(94.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Surface(shape = RoundedCornerShape(9.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = Electric, modifier = Modifier.size(18.dp))
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+        }
     }
 }
 
+@Composable
+fun ScreenHeader(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 @Composable
 fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
@@ -200,9 +318,9 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             speechError = "Microphone permission was denied."
         }
     }
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Text("Conversation", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("AI chat uses your configured provider; conversation history is stored locally.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+        ScreenHeader("Conversation", "Your chat history stays stored on this device.")
+        Spacer(Modifier.height(8.dp))
         Text(voiceSessionStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         if (!speechAvailable) Text("Speech recognition is unavailable on this device.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
@@ -210,7 +328,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start) {
-                    Surface(color = if (message.isUser) Electric else MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+                    Surface(color = if (message.isUser) Electric else MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(11.dp)) {
                         Text(message.text, Modifier.padding(12.dp), color = if (message.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
@@ -240,9 +358,8 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
 
 @Composable
 fun ActivityScreen(sessions: List<ExecutionSessionEntity>) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Execution Activity", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("Durable execution-session history. Interrupted runs require your review and are not automatically resumed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader("Activity", "Review recent execution sessions and their status.")
         Spacer(Modifier.height(12.dp))
         if (sessions.isEmpty()) {
             Text("No execution sessions recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -268,8 +385,8 @@ fun ActivityScreen(sessions: List<ExecutionSessionEntity>) {
 fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     var title by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Task Center", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader("Tasks", "Keep your next steps in one place.")
         Row {
             TextField(value = title, onValueChange = { title = it }, modifier = Modifier.weight(1f), placeholder = { Text("Add a task") })
             IconButton(onClick = { if (title.isNotBlank()) { val value = title.trim(); title = ""; scope.launch { repo.addTask(value) } } }) { Icon(Icons.Default.Add, contentDescription = "Add") }
@@ -284,12 +401,12 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
 }
 
 @Composable
-fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository) {
+fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: () -> Unit = {}) {
     var text by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Memory Center", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("Notes saved here remain on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader("Memory", "Your saved notes stay on this device.")
+        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Home") }
         Row {
             TextField(value = text, onValueChange = { text = it }, modifier = Modifier.weight(1f), placeholder = { Text("Write a memory") })
             IconButton(onClick = { if (text.isNotBlank()) { val value = text.trim(); text = ""; scope.launch { repo.saveMemory(value) } } }) { Icon(Icons.Default.Add, contentDescription = "Save") }
@@ -311,9 +428,9 @@ fun ToolsScreen(repo: AstraRepository) {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Tool Hub", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("Accessibility actions are limited and require your confirmation each time. Use only for ordinary navigation on a screen you can review.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader("Tool Hub", "Permission-based controls for your Android device.")
+        Text("Actions are limited and require your confirmation each time. Review the visible screen before confirming.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Enable accessibility service") }
         OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
         Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
@@ -393,11 +510,15 @@ fun WakeListeningControls() {
 }
 
 @Composable
-fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit) {
+fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, repo: AstraRepository) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize()) {
-        ListItem(headlineContent = { Text("Dark appearance") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+        ScreenHeader("Settings", "Personalise Astra and manage permissions.")
+        Spacer(Modifier.height(10.dp))
+        ListItem(headlineContent = { Text("Dark appearance") }, supportingContent = { Text("Use a darker navy interface") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
         AIProviderSettings()
+        Spacer(Modifier.height(8.dp))
+        ToolsScreen(repo)
         Spacer(Modifier.height(8.dp))
         WakeListeningControls()
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
