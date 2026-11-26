@@ -31,12 +31,14 @@ import kotlinx.coroutines.CancellationException
  */
 object AstraBackgroundAgent {
     private const val MAX_COMMAND_LENGTH = 4000
+    private const val MAX_COMMAND_BYTES = 7000
     private const val CHANNEL_ID = "astra_agent_work"
 
     suspend fun enqueue(context: Context, transcript: String): UUID {
         val cleaned = transcript.trim()
         require(cleaned.isNotEmpty()) { "Command cannot be blank." }
         require(cleaned.length <= MAX_COMMAND_LENGTH) { "Command is too long." }
+        require(cleaned.toByteArray(Charsets.UTF_8).size <= MAX_COMMAND_BYTES) { "Command is too large to queue safely." }
 
         val appContext = context.applicationContext
         AstraDatabase.get(appContext).dao().addMessage(
