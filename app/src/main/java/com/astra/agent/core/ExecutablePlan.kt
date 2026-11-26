@@ -57,13 +57,13 @@ class ApprovedPlanExecutor {
         plan: ExecutablePlan,
         approved: Boolean,
         createTask: suspend (String) -> Unit,
-        onStepUpdate: (StepExecutionRecord) -> Unit = {}
+        onStepUpdate: suspend (StepExecutionRecord) -> Unit = {}
     ): ExecutionResult {
         if (!approved) return ExecutionResult(false, 0, "Approval is required before execution.")
         ExecutablePlanValidator.validate(plan)
         var completed = 0
         val records = mutableListOf<StepExecutionRecord>()
-        fun publish(record: StepExecutionRecord) { records.add(record); onStepUpdate(record) }
+        suspend fun publish(record: StepExecutionRecord) { records.add(record); onStepUpdate(record) }
         try {
             for (step in plan.steps) {
                 require(step.kind == "create_local_task") { "Unsupported action." }
