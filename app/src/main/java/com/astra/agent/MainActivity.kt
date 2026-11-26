@@ -276,8 +276,17 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
         }
         LazyColumn {
             items(tasks) { task ->
-                ListItem(headlineContent = { Text(task.title) }, supportingContent = { Text(task.status) },
-                    trailingContent = { IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.Delete, contentDescription = "Delete") } })
+                ListItem(
+                    headlineContent = { Text(task.title) },
+                    supportingContent = { Text(task.status.replaceFirstChar { it.uppercase() }) },
+                    leadingContent = {
+                        Checkbox(
+                            checked = task.status == "completed",
+                            onCheckedChange = { checked -> scope.launch { repo.setTaskCompleted(task.id, checked) } }
+                        )
+                    },
+                    trailingContent = { IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.Delete, contentDescription = "Delete") } }
+                )
             }
         }
     }
