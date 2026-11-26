@@ -77,7 +77,33 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
  /** Parse a bounded plan and execute only the fixed task action after explicit approval. */
  suspend fun executeStructuredPlan(json:String, approved:Boolean):ExecutionResult {
   val plan=ExecutablePlanParser.parse(json)
-  return ApprovedPlanExecutor().execute(plan, approved, createTask = { title -> addTask(title) })
+  val sessionId=java.util.UUID.randomUUID().toString()
+  val now=System.currentTimeMillis()
+  dao.insertExecutionSession(ExecutionSessionEntity(
+   sessionId=sessionId,
+   summary=plan.summary,
+   status=if(approved) "running" else "pending",
+   approvedAt=if(approved) now else null,
+   createdAt=now,
+   updatedAt=now
+  ))
+  dao.insertExecutionSteps(plan.steps.mapIndexed { index, step ->
+   ExecutionStepEntity(sessionId=sessionId,stepId=step.id,ordinal=index,title=step.title)
+  })
+  if(!approved) return ExecutionResult(false,0,"Approval is required before execution.")
+  return try {
+   val result=ApprovedPlanExecutor().execute(plan,true,createTask={ title -> addTask(title) }) { record ->
+    dao.updateExecutionStep(sessionId,record.stepId,record.status.name.lowercase(),record.detail,System.currentTimeMillis())
+   }
+   dao.updateExecutionSession(sessionId,if(result.success) "completed" else "failed",System.currentTimeMillis(),if(result.success) null else result.message)
+   result
+  } catch(cancelled:kotlinx.coroutines.CancellationException) {
+   dao.updateExecutionSession(sessionId,"interrupted",System.currentTimeMillis(),"Execution cancelled; review before retrying.")
+   throw cancelled
+  } catch(error:Exception) {
+   dao.updateExecutionSession(sessionId,"failed",System.currentTimeMillis(),error.message ?: "Execution failed.")
+   throw error
+  }
  }
  suspend fun clearChat()=dao.clearMessages()
  suspend fun addTask(title:String){ val cleaned=title.trim(); require(cleaned.isNotEmpty()){"Task title must not be blank"}; dao.addTask(TaskEntity(title=cleaned)) }
