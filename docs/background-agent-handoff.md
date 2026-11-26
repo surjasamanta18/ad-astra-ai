@@ -1,28 +1,27 @@
-# Background Agent Handoff — implementation boundary
+# Background Agent Handoff
 
-## What this change provides
+## Implemented flow
 
-- A command can be persisted to the local conversation before background work is scheduled.
-- A unique WorkManager request owns processing independently of an Activity lifecycle.
-- Work waits for a network connection and can be retried after transient failures or process death.
-- A notification reports queued, working, completed, or attention-needed status.
-- The worker reuses the existing provider/repository path and does not duplicate the user transcript.
+1. The visible microphone foreground service detects the local wake phrase.
+2. It posts a tappable command-capture notification and attempts to open the private voice-command Activity.
+3. If Android permits the Activity launch, the listening UI opens over the previous app. If Android blocks it, the user can tap the notification to open the same UI.
+4. The wake-word service stops and releases its recorder; the command Activity then starts Android speech recognition.
+5. The user can speak or type a command. The transcript is saved to the local chat before WorkManager is enqueued.
+6. After enqueue succeeds, the command Activity finishes, revealing the app that was underneath.
+7. WorkManager processes the request independently of the Activity and posts a status notification. The existing repository saves the assistant response to Ad Astra Chat.
 
-## Safety and current scope
+## Reliability and privacy boundaries
 
-This worker currently performs the existing AI chat request only. It does not grant new phone permissions, automate other apps, send messages, make purchases, or execute arbitrary model-generated actions. Those actions still need a separate approved capability and explicit confirmation.
+- WorkManager owns queued work, so Activity destruction does not cancel it. Requests require network connectivity and can be retried after unexpected worker failures.
+- Each command gets a unique work ID. Transcript length and encoded payload size are bounded before enqueue.
+- Passive wake-word detection no longer requests audio focus, so it does not intentionally duck or pause music/media apps.
+- The microphone foreground-service notification remains visible while passive detection is active. Command capture is a separate, short-lived session.
+- If notifications are disabled, Android may suppress the fallback notification. If background Activity launch is blocked, the user may need to open the notification or launch Ad Astra manually.
 
-## Not yet connected
+## Current agent capability limit
 
-The wake-word detector still only reports detection. A later integration must:
-1. stop/release passive wake-word audio capture before opening command capture;
-2. capture and transcribe one command in a dedicated visible listening session;
-3. call `AstraBackgroundAgent.enqueue(context, transcript)`;
-4. finish the listening Activity immediately after enqueue succeeds, revealing the previous app;
-5. use a notification tap as the fallback when Android blocks an Activity launch from the background.
+The background worker currently runs the existing AI chat/provider request. It does **not** execute arbitrary phone actions or model-generated plans. Creating local tasks or using accessibility/device actions remains governed by the existing explicit approval and permission checks. Sensitive actions such as messaging, purchases, account changes, and settings changes must not be silently executed.
 
-Do not claim the end-to-end wake-word-to-agent flow is complete until those steps are implemented and tested on Android 11 and a current Android release.
+## Device validation still required
 
-## Platform constraints
-
-Android may block an Activity launch from a background service. The implementation must never rely on an unconditional overlay or hidden full-screen launch. The microphone must remain visibly disclosed while active, and passive wake-word detection must not hold audio focus unnecessarily.
+Test wake detection and handoff while YouTube/another app is foregrounded; verify media playback is not ducked, the old recorder is released before speech recognition begins, finishing the voice Activity returns to the previous app, the worker continues after the Activity is closed or the process is recreated, and notifications reflect success/failure. Test on Android 11 and a current Android release because background Activity launch and notification behaviour are OS-controlled.
