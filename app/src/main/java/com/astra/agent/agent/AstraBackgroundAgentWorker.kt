@@ -16,7 +16,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.astra.agent.MainActivity
-import com.astra.agent.R
 import com.astra.agent.data.AstraDatabase
 import com.astra.agent.data.AstraRepository
 import com.astra.agent.data.MessageEntity
