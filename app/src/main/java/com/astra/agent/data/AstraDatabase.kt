@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
  @Query("DELETE FROM tasks WHERE id=:id") suspend fun deleteTask(id:Long)
  @Query("UPDATE tasks SET status=:status WHERE id=:id") suspend fun updateTaskStatus(id:Long,status:String)
  @Query("SELECT * FROM memories ORDER BY createdAt DESC") fun memories():Flow<List<MemoryEntity>>
+ @Query("SELECT * FROM memories ORDER BY createdAt DESC LIMIT 20") suspend fun recentMemories():List<MemoryEntity>
  @Insert suspend fun addMemory(item:MemoryEntity)
  @Query("DELETE FROM memories WHERE id=:id") suspend fun deleteMemory(id:Long)
  @Insert suspend fun insertExecutionSession(session:ExecutionSessionEntity)
