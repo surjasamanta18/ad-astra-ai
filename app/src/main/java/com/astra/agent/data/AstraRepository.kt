@@ -32,10 +32,10 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
   return model to OpenAICompatibleProvider(OpenAICompatibleConfig(endpoint,model,key))
  }
 
- suspend fun send(text: String): String {
+ suspend fun send(text: String, persistUserMessage: Boolean = true): String {
   val cleaned=text.trim()
   require(cleaned.isNotEmpty()) { "Message text must not be blank." }
-  dao.addMessage(MessageEntity(text=cleaned,isUser=true))
+  if (persistUserMessage) dao.addMessage(MessageEntity(text=cleaned,isUser=true))
   val reply=try {
    val (model,client)=provider()
    val history=dao.recentMessages().asReversed().takeLast(20).map { AIMessage(if(it.isUser) "user" else "assistant",it.text) }
