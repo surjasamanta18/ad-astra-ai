@@ -126,6 +126,8 @@ fun HomeScreen(chat: () -> Unit, tasks: () -> Unit, mem: () -> Unit) {
         Button(onClick = chat, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Default.Chat, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Open conversation")
         }
+        WakeListeningControls()
+
         Spacer(Modifier.height(25.dp)); Text("QUICK ACCESS", Modifier.align(Alignment.Start), color = Electric, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Quick("Tasks", "Task tracker", tasks, Modifier.weight(1f))
@@ -276,8 +278,17 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
         }
         LazyColumn {
             items(tasks) { task ->
-                ListItem(headlineContent = { Text(task.title) }, supportingContent = { Text(task.status) },
-                    trailingContent = { IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.Delete, contentDescription = "Delete") } })
+                ListItem(
+                    headlineContent = { Text(task.title) },
+                    supportingContent = { Text(task.status.replaceFirstChar { it.uppercase() }) },
+                    leadingContent = {
+                        Checkbox(
+                            checked = task.status == "completed",
+                            onCheckedChange = { checked -> scope.launch { repo.setTaskCompleted(task.id, checked) } }
+                        )
+                    },
+                    trailingContent = { IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.Delete, contentDescription = "Delete") } }
+                )
             }
         }
     }
