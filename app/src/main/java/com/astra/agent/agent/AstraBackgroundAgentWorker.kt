@@ -166,7 +166,8 @@ class AstraBackgroundAgentWorker(
                 if (providerFailed) reply else "Your response is saved in Ad Astra Chat.",
                 ongoing = false
             )
-            if (providerFailed) Result.retry() else Result.success()
+            // Repository.send persists a user-facing failure message; don't retry it and duplicate that message.
+            Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
