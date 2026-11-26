@@ -38,10 +38,12 @@ import com.astra.agent.automation.AstraAccessibilityService
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private val Electric = Color(0xFF2878E8)
-private val Deep = Color(0xFF071A33)
-private val Ice = Color(0xFFEAF2FF)
-private val AppBackground = Color(0xFFF5F7FB)
+private val Electric = Color(0xFF1677FF)
+private val BrightElectric = Color(0xFF368BFF)
+private val DeepElectric = Color(0xFF0755C9)
+private val Deep = Color(0xFF063B86)
+private val Ice = Color(0xFFEAF3FF)
+private val AppBackground = Color(0xFFF8FAFD)
 private val AppSurface = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
@@ -89,15 +91,15 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val lightColors = lightColorScheme(
-        primary = Electric, secondary = Deep, background = AppBackground,
-        surface = AppSurface, surfaceVariant = Color(0xFFEDF2F8),
-        onSurface = Color(0xFF152238), onSurfaceVariant = Color(0xFF68768A)
+        primary = Electric, secondary = DeepElectric, background = AppBackground,
+        surface = AppSurface, surfaceVariant = Color(0xFFF1F5FA),
+        onSurface = Color(0xFF172033), onSurfaceVariant = Color(0xFF667085)
     )
     val darkColors = darkColorScheme(
-        primary = Color(0xFF78AEFF), secondary = Color(0xFF9FC5FF),
-        background = Color(0xFF081321), surface = Color(0xFF101F31),
-        surfaceVariant = Color(0xFF1A2C42), onSurface = Color(0xFFEAF1FC),
-        onSurfaceVariant = Color(0xFFA5B4C8)
+        primary = BrightElectric, secondary = Color(0xFF9FC5FF),
+        background = Color(0xFF080D18), surface = Color(0xFF101827),
+        surfaceVariant = Color(0xFF1B2940), onSurface = Color(0xFFF5F8FF),
+        onSurfaceVariant = Color(0xFF9BAAC0)
     )
     MaterialTheme(
         colorScheme = if (dark) darkColors else lightColors,
@@ -423,10 +425,11 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     var result by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Tool Hub", "Permission-based controls for your Android device.")
-        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Home") }
+        ScreenHeader("Tools & Permissions", "Manage the capabilities Astra can request.")
+        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
         Text("Actions are limited and require your confirmation each time. Review the visible screen before confirming.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Enable accessibility service") }
+        WakeListeningControls()
+        Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }
         OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
         Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -544,18 +547,5 @@ fun ProviderSettingsScreen(onBack: () -> Unit) {
 
 @Composable
 fun ToolsSettingsScreen(repo: AstraRepository, onBack: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScreenHeader("Tools & Permissions", "Manage the capabilities Astra can request.")
-        OutlinedButton(onClick = onBack, modifier = Modifier.padding(horizontal = 18.dp), shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
-        WakeListeningControls()
-        Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Screen awareness", fontWeight = FontWeight.Bold)
-                Text("Enable Ad Astra's accessibility service manually in Android settings. Screen observation is permission-gated and actions still require your confirmation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }
-            }
-        }
-        ToolsScreen(repo)
-    }
+    ToolsScreen(repo, onBack)
 }
