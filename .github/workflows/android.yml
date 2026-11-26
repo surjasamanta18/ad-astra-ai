@@ -97,14 +97,10 @@ jobs:
           script: |
             set -euo pipefail
 
-            for attempt in $(seq 1 30); do
-              EMULATOR_ABI="$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
-              EMULATOR_SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-              if [ -n "$EMULATOR_ABI" ] && [ -n "$EMULATOR_SDK" ]; then
-                break
-              fi
-              sleep 2
-            done
+            adb wait-for-device
+            timeout 60 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+            EMULATOR_ABI="$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+            EMULATOR_SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
             echo "Emulator ABI: $EMULATOR_ABI"
             echo "Android SDK: $EMULATOR_SDK"
             test "$EMULATOR_SDK" = "30"
