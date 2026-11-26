@@ -84,7 +84,8 @@ class AstraVoiceCommandActivity : ComponentActivity() {
                 }
             }
         }
-        beginRecognition()
+        // Let the wake-word service release AudioRecord before SpeechRecognizer opens the mic.
+        android.os.Handler(mainLooper).postDelayed({ beginRecognition() }, 450L)
     }
 
     private fun beginRecognition() {
