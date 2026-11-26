@@ -4,8 +4,14 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      api30_artifact_run_id:
+        description: "Run ID containing the APK to install (blank uses this run's APK)"
+        required: false
+        type: string
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,8 +37,11 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
           test -s "$APK"
           unzip -t "$APK"
+          "$ZIPALIGN" -c -v 4 "$APK" >/tmp/zipalign-check.txt
+          tail -5 /tmp/zipalign-check.txt
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.astra.agent'"
           echo "$BADGING" | grep -F "sdkVersion:'26'"
@@ -41,8 +50,69 @@ jobs:
           echo "$SIGNATURE"
           # APK Signature Scheme v2 is supported on Android 7.0+ (including Android 11).
           echo "$SIGNATURE" | grep -F "Verified using v2 scheme (APK Signature Scheme v2): true"
+          "$APKSIGNER" verify --min-sdk-version 30 "$APK"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:minSdkVersion(0x0101020c)=(type 0x10)0x1a"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:targetSdkVersion(0x01010270)=(type 0x10)0x23"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:extractNativeLibs(0x010104ea)=(type 0x12)0x0"
           sha256sum "$APK"
+      - name: Capture API 30 emulator details
+        run: |
+          echo "Build complete; API 30 installation test runs on the Ubuntu emulator runner"
       - uses: actions/upload-artifact@v4
         with:
           name: ad-astra-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+  api30-install:
+    needs: build
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ad-astra-debug-apk
+          path: app/build/outputs/apk/debug
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.api30_artifact_run_id || github.run_id }}
+      - name: Verify KVM is available
+        run: |
+          set -euo pipefail
+          sudo gpasswd -a "$USER" kvm
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
+          echo 'KVM accelerator is available'
+      - name: Run Android 11 API 30 emulator installation test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 600
+          script: bash .github/scripts/install-api30.sh
+      - name: Upload Package Manager diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android11-package-manager-diagnostics
+          if-no-files-found: warn
+          path: |
+            package-install.txt
+            package-manager-all.log
+            package-manager.log
+            package-path.txt
+            package-dumpsys.txt
