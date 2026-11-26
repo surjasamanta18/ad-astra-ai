@@ -116,8 +116,8 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp
                 ) {
-                    val labels = listOf("Home", "Chat", "Tasks", "Activity", "Settings")
-                    val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.History, Icons.Default.Settings)
+                    val labels = listOf("Home", "Chat", "Tasks", "Settings")
+                    val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Settings)
                     labels.forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = tab == index && secondaryPage == null,
@@ -132,20 +132,19 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
                 when (secondaryPage) {
+                    "activity" -> ActivityScreen(sessions) { secondaryPage = null }
                     "memory" -> MemoryScreen(memories, repo) { secondaryPage = null }
-                    "tools" -> ToolsScreen(repo) { secondaryPage = null }
+                    "tools" -> ToolsSettingsScreen(repo) { secondaryPage = null }
+                    "provider" -> ProviderSettingsScreen { secondaryPage = null }
                     else -> when (tab) {
                         0 -> HomeScreen(
                             chat = { tab = 1; secondaryPage = null },
                             tasks = { tab = 2; secondaryPage = null },
-                            mem = { secondaryPage = "memory" },
-                            tools = { secondaryPage = "tools" },
-                            activity = { tab = 3; secondaryPage = null }
+                            openSettings = { tab = 3; secondaryPage = null }
                         )
                         1 -> ChatScreen(messages, repo, speak)
                         2 -> TaskScreen(tasks, repo)
-                        3 -> ActivityScreen(sessions)
-                        else -> SettingsScreen(dark, { dark = it }, repo)
+                        else -> SettingsScreen(dark, { dark = it }) { secondaryPage = it }
                     }
                 }
             }
@@ -157,9 +156,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
 fun HomeScreen(
     chat: () -> Unit,
     tasks: () -> Unit,
-    mem: () -> Unit,
-    tools: () -> Unit,
-    activity: () -> Unit
+    openSettings: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
@@ -210,11 +207,7 @@ fun HomeScreen(
             Text("QUICK ACCESS", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Quick("Tasks", "Your priorities", Icons.Default.Checklist, tasks, Modifier.weight(1f))
-                Quick("Memory", "Saved notes", Icons.Default.Bookmark, mem, Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Quick("Activity", "Recent runs", Icons.Default.History, activity, Modifier.weight(1f))
-                Quick("Tools", "Phone controls", Icons.Default.Build, tools, Modifier.weight(1f))
+                Quick("Settings", "Assistant setup", Icons.Default.Settings, openSettings, Modifier.weight(1f))
             }
         }
 
@@ -357,10 +350,11 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
 
 
 @Composable
-fun ActivityScreen(sessions: List<ExecutionSessionEntity>) {
+fun ActivityScreen(sessions: List<ExecutionSessionEntity>, onBack: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader("Activity", "Review recent execution sessions and their status.")
-        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
+        Spacer(Modifier.height(4.dp))
         if (sessions.isEmpty()) {
             Text("No execution sessions recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
@@ -511,22 +505,57 @@ fun WakeListeningControls() {
 }
 
 @Composable
-fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, repo: AstraRepository) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-        ScreenHeader("Settings", "Personalise Astra and manage permissions.")
-        Spacer(Modifier.height(10.dp))
-        ListItem(headlineContent = { Text("Dark appearance") }, supportingContent = { Text("Use a darker navy interface") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
+fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader("Settings", "Manage your assistant and preferences.")
+        Spacer(Modifier.height(4.dp))
+        ListItem(
+            headlineContent = { Text("Appearance") },
+            supportingContent = { Text("Use dark appearance") },
+            trailingContent = { Switch(checked = dark, onCheckedChange = setDark) }
+        )
+        SettingsDestination("Activity & History", "Execution sessions and previous runs", Icons.Default.History) { openSection("activity") }
+        SettingsDestination("Memory", "Saved notes and assistant context", Icons.Default.Bookmark) { openSection("memory") }
+        SettingsDestination("Tools & Permissions", "Device controls, microphone and accessibility", Icons.Default.Build) { openSection("tools") }
+        SettingsDestination("AI Provider & API Key", "Endpoint, model, secure key and connection test", Icons.Default.VpnKey) { openSection("provider") }
+    }
+}
+
+@Composable
+fun SettingsDestination(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+        ListItem(
+            headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
+            supportingContent = { Text(subtitle) },
+            leadingContent = { Icon(icon, contentDescription = null, tint = Electric) },
+            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) }
+        )
+    }
+}
+
+@Composable
+fun ProviderSettingsScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader("AI Provider", "Configure the endpoint, model and API key.")
+        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
         AIProviderSettings()
-        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+fun ToolsSettingsScreen(repo: AstraRepository, onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ScreenHeader("Tools & Permissions", "Manage the capabilities Astra can request.")
+        OutlinedButton(onClick = onBack, modifier = Modifier.padding(horizontal = 18.dp), shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
         WakeListeningControls()
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Screen awareness", fontWeight = FontWeight.Bold)
-                Text("Enable Ad Astra's accessibility service manually in Android settings. It currently provides an observation foundation only; it does not automate actions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
+                Text("Enable Ad Astra's accessibility service manually in Android settings. Screen observation is permission-gated and actions still require your confirmation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }
             }
         }
+        ToolsScreen(repo)
     }
 }
