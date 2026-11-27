@@ -29,18 +29,28 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.astra.agent.agent.AstraBackgroundAgent
 import kotlinx.coroutines.launch
-import java.util.Locale
+import java.util.UUID
 
 /** Finishes after enqueue so the app that was underneath becomes visible again. */
 class AstraVoiceCommandActivity : ComponentActivity() {
+    private val beginRecognitionRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) beginRecognition()
+    }
     private var recognizer: SpeechRecognizer? = null
     private var status by mutableStateOf("Preparing voice input…")
     private var command by mutableStateOf("")
     private var busy by mutableStateOf(false)
     private var listening by mutableStateOf(false)
+    private var requestId: UUID? = null
+    private var requestTranscript: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestId = savedInstanceState?.getString(STATE_REQUEST_ID)?.let {
+            runCatching { UUID.fromString(it) }.getOrNull()
+        }
+        requestTranscript = savedInstanceState?.getString(STATE_REQUEST_TRANSCRIPT)
+        command = savedInstanceState?.getString(STATE_COMMAND).orEmpty()
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -85,7 +95,7 @@ class AstraVoiceCommandActivity : ComponentActivity() {
             }
         }
         // Let the wake-word service release AudioRecord before SpeechRecognizer opens the mic.
-        android.os.Handler(mainLooper).postDelayed({ if (!isFinishing && !isDestroyed) beginRecognition() }, 450L)
+        android.os.Handler(mainLooper).postDelayed(beginRecognitionRunnable, 450L)
     }
 
     private fun beginRecognition() {
@@ -110,7 +120,13 @@ class AstraVoiceCommandActivity : ComponentActivity() {
                 }
                 override fun onError(error: Int) {
                     listening = false
-                    status = "I didn't catch that. Try again or type your command."
+                    status = if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                        error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                    ) {
+                        "This recognition service doesn't support the selected language. Type your command or choose another language in Settings."
+                    } else {
+                        "I didn't catch that. Try again or type your command."
+                    }
                 }
                 override fun onResults(results: Bundle?) {
                     listening = false
@@ -134,8 +150,10 @@ class AstraVoiceCommandActivity : ComponentActivity() {
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                val language = VoicePreferences.language(this@AstraVoiceCommandActivity)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.localeTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.localeTag)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your command to Ad Astra")
@@ -156,9 +174,14 @@ class AstraVoiceCommandActivity : ComponentActivity() {
         listening = false
         status = "Saving your command and handing it to Astra…"
         recognizer?.cancel()
+        if (requestTranscript != transcript || requestId == null) {
+            requestTranscript = transcript
+            requestId = UUID.randomUUID()
+        }
+        val stableRequestId = requestId ?: return
         lifecycleScope.launch {
             try {
-                AstraBackgroundAgent.enqueue(applicationContext, transcript)
+                AstraBackgroundAgent.enqueue(applicationContext, transcript, stableRequestId)
                 status = "Command saved. Returning to your previous app…"
                 finish()
             } catch (_: Exception) {
@@ -168,10 +191,41 @@ class AstraVoiceCommandActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        requestId?.let { outState.putString(STATE_REQUEST_ID, it.toString()) }
+        requestTranscript?.let { outState.putString(STATE_REQUEST_TRANSCRIPT, it) }
+        outState.putString(STATE_COMMAND, command)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onDestroy() {
+        android.os.Handler(mainLooper).removeCallbacks(beginRecognitionRunnable)
         listening = false
         recognizer?.destroy()
         recognizer = null
+        val listeningEnabled = VoicePreferences.isListeningEnabled(this)
+        val microphonePermissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.RECORD_AUDIO,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (listeningEnabled && !microphonePermissionGranted) {
+            VoicePreferences.setListeningEnabled(this, false)
+            AstraListeningSession.permissionDenied("Permission revoked - microphone remains off")
+        } else if (ListeningRearmPolicy.shouldRearm(
+                enabled = listeningEnabled,
+                microphonePermissionGranted = microphonePermissionGranted,
+                activityFinishing = isFinishing,
+                changingConfigurations = isChangingConfigurations,
+            )
+        ) {
+            VoicePreferences.startListeningIfEnabled(this)
+        }
         super.onDestroy()
+    }
+
+    private companion object {
+        const val STATE_REQUEST_ID = "voice_request_id"
+        const val STATE_REQUEST_TRANSCRIPT = "voice_request_transcript"
+        const val STATE_COMMAND = "voice_command"
     }
 }

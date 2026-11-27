@@ -17,46 +17,97 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.astra.agent.MainActivity
 import com.astra.agent.data.AstraDatabase
-import com.astra.agent.data.AstraRepository
 import com.astra.agent.data.MessageEntity
+import com.astra.agent.data.AstraRepository
+import com.astra.agent.data.VoiceCommandEntity
+import androidx.room.withTransaction
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Durable handoff boundary for a captured voice command.
  *
- * The transcript is persisted before work is queued. WorkManager owns the request
- * lifecycle, so the Activity/listening UI can finish without owning execution.
+ * The transcript is persisted in the local outbox before work is queued. WorkManager
+ * owns the request lifecycle, so the Activity can finish without owning execution.
  */
 object AstraBackgroundAgent {
     private const val MAX_COMMAND_LENGTH = 4000
     private const val MAX_COMMAND_BYTES = 7000
     private const val CHANNEL_ID = "astra_agent_work"
 
-    suspend fun enqueue(context: Context, transcript: String): UUID {
+    suspend fun enqueue(
+        context: Context,
+        transcript: String,
+        requestId: UUID = UUID.randomUUID(),
+    ): UUID {
         val cleaned = transcript.trim()
         require(cleaned.isNotEmpty()) { "Command cannot be blank." }
         require(cleaned.length <= MAX_COMMAND_LENGTH) { "Command is too long." }
         require(cleaned.toByteArray(Charsets.UTF_8).size <= MAX_COMMAND_BYTES) { "Command is too large to queue safely." }
 
         val appContext = context.applicationContext
-        AstraDatabase.get(appContext).dao().addMessage(
-            MessageEntity(text = cleaned, isUser = true)
-        )
+        val queue = commandQueue(appContext)
+        queue.enqueue(requestId.toString(), cleaned)
 
-        ensureChannel(appContext)
-        val requestId = UUID.randomUUID()
-        postNotification(
-            appContext,
-            requestId.hashCode(),
-            "Ad Astra request queued",
-            "Your command is saved. Astra will process it in the background.",
-            ongoing = false
-        )
+        runCatching {
+            ensureChannel(appContext)
+            postNotification(
+                appContext,
+                requestId.hashCode(),
+                "Ad Astra request queued",
+                "Your command is saved. Astra will process it in the background.",
+                ongoing = false
+            )
+        }
+        return requestId
+    }
 
+    suspend fun recoverPending(context: Context) {
+        commandQueue(context.applicationContext).recover()
+    }
+
+    private fun commandQueue(context: Context): VoiceCommandQueue {
+        val database = AstraDatabase.get(context)
+        return VoiceCommandQueue(
+            store = object : VoiceCommandStore {
+                override suspend fun saveIfAbsent(requestId: String, transcript: String): Boolean =
+                    database.withTransaction {
+                        val inserted = database.dao().insertVoiceCommand(
+                            VoiceCommandEntity(requestId = requestId, transcript = transcript)
+                        )
+                        if (inserted == -1L) {
+                            val existing = database.dao().voiceCommand(requestId)
+                                ?: error("Saved voice command was not found.")
+                            require(existing.transcript == transcript) {
+                                "Request ID already belongs to a different command."
+                            }
+                            false
+                        } else {
+                            database.dao().addMessage(MessageEntity(text = transcript, isUser = true))
+                            true
+                        }
+                    }
+
+                override suspend fun pending(): List<QueuedVoiceCommand> =
+                    database.dao().pendingVoiceCommands().map {
+                        QueuedVoiceCommand(it.requestId, it.transcript)
+                    }
+            },
+            scheduler = VoiceCommandScheduler { requestId ->
+                schedule(context, UUID.fromString(requestId))
+            }
+        )
+    }
+
+    private suspend fun schedule(context: Context, requestId: UUID) {
         val request = OneTimeWorkRequestBuilder<AstraBackgroundAgentWorker>()
-            .setId(requestId)
-            .setInputData(Data.Builder().putString(KEY_COMMAND, cleaned).build())
+            .setInputData(
+                Data.Builder()
+                    .putString(KEY_REQUEST_ID, requestId.toString())
+                    .build()
+            )
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -70,12 +121,12 @@ object AstraBackgroundAgent {
             .addTag(TAG)
             .build()
 
-        WorkManager.getInstance(appContext).enqueueUniqueWork(
+        val operation = WorkManager.getInstance(context).enqueueUniqueWork(
             "astra-command-$requestId",
             ExistingWorkPolicy.KEEP,
             request
         )
-        return requestId
+        withContext(Dispatchers.IO) { operation.result.get() }
     }
 
     internal fun ensureChannel(context: Context) {
@@ -127,7 +178,7 @@ object AstraBackgroundAgent {
         }
     }
 
-    internal const val KEY_COMMAND = "astra_command"
+    internal const val KEY_REQUEST_ID = "astra_request_id"
     internal const val TAG = "astra-background-agent"
     internal const val CHANNEL = CHANNEL_ID
 }
@@ -138,12 +189,14 @@ class AstraBackgroundAgentWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val command = inputData.getString(AstraBackgroundAgent.KEY_COMMAND)
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: return Result.failure()
-
-        val notificationId = id.hashCode()
+        val requestId = inputData.getString(AstraBackgroundAgent.KEY_REQUEST_ID)
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: id
+        val database = AstraDatabase.get(applicationContext)
+        val dao = database.dao()
+        val command = dao.voiceCommand(requestId.toString()) ?: return Result.failure()
+        if (command.status == "completed" || command.status == "failed") return Result.success()
+        val notificationId = requestId.hashCode()
         AstraBackgroundAgent.ensureChannel(applicationContext)
         AstraBackgroundAgent.postNotification(
             applicationContext,
@@ -154,24 +207,48 @@ class AstraBackgroundAgentWorker(
         )
 
         return try {
-            val repository = AstraRepository(
-                AstraDatabase.get(applicationContext).dao(),
-                applicationContext
-            )
-            val reply = repository.send(command, persistUserMessage = false)
-            val providerFailed = reply.startsWith("I couldn't reach the AI provider:")
+            dao.updateVoiceCommandStatus(requestId.toString(), "processing", System.currentTimeMillis())
+            val repository = AstraRepository(dao, applicationContext)
+            val result = repository.sendForBackground(command.transcript)
+            if (WorkerRetryPolicy.shouldRetry(result.retryable, runAttemptCount, MAX_RETRIES)) {
+                dao.updateVoiceCommandStatus(requestId.toString(), "queued", System.currentTimeMillis())
+                AstraBackgroundAgent.postNotification(
+                    applicationContext,
+                    notificationId,
+                    "Ad Astra will retry",
+                    "Your saved request will be retried when the service is available.",
+                    ongoing = false
+                )
+                return Result.retry()
+            }
+            val providerFailed = result.retryable ||
+                result.reply.startsWith("I couldn't reach the AI provider:")
+            database.withTransaction {
+                val latest = dao.voiceCommand(requestId.toString())
+                if (latest != null && latest.status != "completed" && latest.status != "failed") {
+                    dao.addMessage(MessageEntity(text = result.reply, isUser = false))
+                    dao.updateVoiceCommandStatus(
+                        requestId.toString(),
+                        if (providerFailed) "failed" else "completed",
+                        System.currentTimeMillis()
+                    )
+                }
+            }
             AstraBackgroundAgent.postNotification(
                 applicationContext,
                 notificationId,
                 if (providerFailed) "Ad Astra needs attention" else "Ad Astra finished",
-                if (providerFailed) reply else "Your response is saved in Ad Astra Chat.",
+                if (providerFailed) "Your command remains saved in Ad Astra Chat for review."
+                else "Your response is saved in Ad Astra Chat.",
                 ongoing = false
             )
-            // Repository.send persists a user-facing failure message; don't retry it and duplicate that message.
-            Result.success()
+            if (providerFailed) Result.failure() else Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            runCatching {
+                dao.updateVoiceCommandStatus(requestId.toString(), "queued", System.currentTimeMillis())
+            }
             AstraBackgroundAgent.postNotification(
                 applicationContext,
                 notificationId,
@@ -179,7 +256,15 @@ class AstraBackgroundAgentWorker(
                 "Your request remains saved. Open Ad Astra to review it.",
                 ongoing = false
             )
-            Result.retry()
+            if (WorkerRetryPolicy.shouldRetry(true, runAttemptCount, MAX_RETRIES)) {
+                Result.retry()
+            } else {
+                Result.failure()
+            }
         }
+    }
+
+    private companion object {
+        const val MAX_RETRIES = 5
     }
 }

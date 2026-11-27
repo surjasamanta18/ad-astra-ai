@@ -37,6 +37,25 @@ class AstraListeningService : Service() {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var wakeWordDetector: SherpaWakeWordDetector? = null
+    private val wakeWordHandoff = WakeWordHandoff(
+        releasePassiveCapture = {
+            stopCapture(
+                ListeningSessionStatus.STOPPED,
+                "Wake word detected - command capture handed off",
+            )
+        },
+        launchCommandCapture = {
+            try {
+                startActivity(
+                    Intent(this, AstraVoiceCommandActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                )
+            } catch (_: Exception) {
+                // Android may block background Activity launches; the notification remains tappable.
+            }
+        },
+    )
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focus ->
         if (focus == AudioManager.AUDIOFOCUS_LOSS ||
@@ -51,19 +70,25 @@ class AstraListeningService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            VoicePreferences.setListeningEnabled(this, false)
             stopCapture(ListeningSessionStatus.STOPPED, "Microphone session stopped")
             return START_NOT_STICKY
         }
+        if (intent == null && !VoicePreferences.isListeningEnabled(this)) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            VoicePreferences.setListeningEnabled(this, false)
             AstraListeningSession.permissionDenied("Permission denied - microphone remains off")
             stopCapture(ListeningSessionStatus.PERMISSION_DENIED, "Permission denied - microphone remains off")
             stopSelf()
             return START_NOT_STICKY
         }
         synchronized(lifecycleLock) {
-            if (stopping || running || captureThread?.isAlive == true) return START_NOT_STICKY
+            if (stopping || running || captureThread?.isAlive == true) return START_STICKY
         }
-        if (!AstraListeningSession.startRequested()) return START_NOT_STICKY
+        if (!AstraListeningSession.startRequested()) return START_STICKY
         try {
             createChannel()
             startForegroundCompat(buildNotification())
@@ -75,7 +100,7 @@ class AstraListeningService : Service() {
         } catch (error: Exception) {
             stopCapture(ListeningSessionStatus.FAILED, "Unable to start: ${error.message ?: "unknown error"}")
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startForegroundCompat(notification: Notification) {
@@ -88,6 +113,7 @@ class AstraListeningService : Service() {
 
     private fun startCapture() {
         if (running || captureThread?.isAlive == true) return
+        wakeWordHandoff.reset()
         if (WakeWordModelGate.verify(this) != WakeWordModelAvailability.AVAILABLE) {
             throw IllegalStateException("Wake-word model verification failed")
         }
@@ -175,16 +201,7 @@ class AstraListeningService : Service() {
         if (!running) return
         AstraListeningSession.detected()
         postCommandCaptureNotification()
-        try {
-            startActivity(
-                Intent(this, AstraVoiceCommandActivity::class.java).addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-            )
-        } catch (_: Exception) {
-            // Android may block background Activity launches; the notification remains tappable.
-        }
-        stopCapture(ListeningSessionStatus.STOPPED, "Wake word detected - command capture handed off")
+        wakeWordHandoff.begin()
     }
 
     private fun postCommandCaptureNotification() {
@@ -265,7 +282,10 @@ class AstraListeningService : Service() {
         }
 
         when (status) {
-            ListeningSessionStatus.PERMISSION_DENIED -> AstraListeningSession.permissionDenied(message)
+            ListeningSessionStatus.PERMISSION_DENIED -> {
+                VoicePreferences.setListeningEnabled(this, false)
+                AstraListeningSession.permissionDenied(message)
+            }
             ListeningSessionStatus.FAILED -> AstraListeningSession.failed(message)
             else -> AstraListeningSession.stopped(message)
         }

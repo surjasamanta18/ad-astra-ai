@@ -58,12 +58,20 @@ class MainActivity : ComponentActivity() {
             }
         }
         val repo = AstraRepository(AstraDatabase.get(this).dao(), this)
-        lifecycleScope.launch { repo.markStaleRunsInterrupted() }
+        lifecycleScope.launch {
+            repo.markStaleRunsInterrupted()
+            runCatching { com.astra.agent.agent.AstraBackgroundAgent.recoverPending(applicationContext) }
+        }
         setContent {
             AstraShell(repo) { text ->
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "astra")
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.astra.agent.voice.VoicePreferences.startListeningIfEnabled(this)
     }
 
     override fun onDestroy() {
@@ -159,6 +167,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     var executionDetails by remember { mutableStateOf<List<com.astra.agent.core.StepExecutionRecord>>(emptyList()) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val speechAvailable = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
+    val recognitionLanguage = remember(context) { com.astra.agent.voice.VoicePreferences.language(context) }
     val scope = rememberCoroutineScope()
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
@@ -185,7 +194,8 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
                 speechLauncher.launch(
                     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, recognitionLanguage.localeTag)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, recognitionLanguage.localeTag)
                 )
                 speechError = null
             } catch (_: Exception) {
@@ -353,14 +363,17 @@ fun WakeListeningControls() {
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && pendingStart) {
             pendingStart = false
+            com.astra.agent.voice.VoicePreferences.setListeningEnabled(context, true)
             try {
                 val intent = Intent(context, com.astra.agent.voice.AstraListeningService::class.java)
                 if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
             } catch (error: Exception) {
+                com.astra.agent.voice.VoicePreferences.setListeningEnabled(context, false)
                 com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.FAILED, "Unable to start: ${error.message ?: "unknown error"}")
             }
         } else {
             pendingStart = false
+            com.astra.agent.voice.VoicePreferences.setListeningEnabled(context, false)
             com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.PERMISSION_DENIED, "Permission denied - microphone remains off")
         }
     }
@@ -390,6 +403,7 @@ fun WakeListeningControls() {
             OutlinedButton(
                 enabled = listeningState.canStop,
                 onClick = {
+                    com.astra.agent.voice.VoicePreferences.setListeningEnabled(context, false)
                     context.startService(
                         Intent(context, com.astra.agent.voice.AstraListeningService::class.java)
                             .setAction(com.astra.agent.voice.AstraListeningService.ACTION_STOP)
@@ -406,6 +420,7 @@ fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize()) {
         ListItem(headlineContent = { Text("Dark appearance") }, trailingContent = { Switch(checked = dark, onCheckedChange = setDark) })
+        VoiceRecognitionLanguageSetting()
         AIProviderSettings()
         Spacer(Modifier.height(8.dp))
         WakeListeningControls()
@@ -415,6 +430,35 @@ fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit) {
                 Text("Enable Ad Astra's accessibility service manually in Android settings. It currently provides an observation foundation only; it does not automate actions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceRecognitionLanguageSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var selected by remember(context) {
+        mutableStateOf(com.astra.agent.voice.VoicePreferences.language(context))
+    }
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Voice recognition language", fontWeight = FontWeight.Bold)
+            Text(
+                "Choose the language sent to Android speech recognition. If it is unavailable, type your command instead.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            com.astra.agent.voice.VoiceRecognitionLanguage.entries.forEach { language ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = selected == language,
+                        onClick = {
+                            selected = language
+                            com.astra.agent.voice.VoicePreferences.setLanguage(context, language)
+                        },
+                    )
+                    Text(language.label)
+                }
             }
         }
     }
