@@ -17,7 +17,7 @@ class BackgroundProviderFailureTest {
             assertEquals(
                 kind.toString(),
                 true,
-                AstraRepository.isRetryableProviderFailure(AIProviderException(kind, "temporary")),
+                isRetryableProviderFailure(AIProviderException(kind, "temporary")),
             )
         }
     }
@@ -34,7 +34,7 @@ class BackgroundProviderFailureTest {
             assertEquals(
                 kind.toString(),
                 false,
-                AstraRepository.isRetryableProviderFailure(AIProviderException(kind, "permanent")),
+                isRetryableProviderFailure(AIProviderException(kind, "permanent")),
             )
         }
     }

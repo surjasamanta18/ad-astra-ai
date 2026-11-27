@@ -32,9 +32,8 @@ class VoiceCommandQueueTest {
 
     @Test
     fun recoverySchedulesPersistedCommandsWithoutReinsertingMessages() = runBlocking {
-        val store = FakeStore().apply {
-            saveIfAbsent("waiting-id", "A command saved offline")
-        }
+        val store = FakeStore()
+        store.saveIfAbsent("waiting-id", "A command saved offline")
         val scheduled = mutableListOf<String>()
         VoiceCommandQueue(store, VoiceCommandScheduler { scheduled += it }).recover()
 

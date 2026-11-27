@@ -16,6 +16,18 @@ import kotlinx.coroutines.flow.Flow
 
 data class BackgroundSendResult(val reply: String, val retryable: Boolean)
 
+internal fun isRetryableProviderFailure(error: Exception): Boolean =
+ when (error) {
+  is AIProviderException -> error.kind in setOf(
+   AIProviderFailureKind.QUOTA,
+   AIProviderFailureKind.TIMEOUT,
+   AIProviderFailureKind.NETWORK,
+   AIProviderFailureKind.SERVER,
+  )
+  is IllegalStateException, is IllegalArgumentException -> false
+  else -> true
+ }
+
 class AstraRepository(private val dao: AstraDao, private val context: Context) {
  val messages: Flow<List<MessageEntity>> = dao.messages()
  val tasks: Flow<List<TaskEntity>> = dao.tasks()
@@ -69,18 +81,6 @@ class AstraRepository(private val dao: AstraDao, private val context: Context) {
    )
   }
  }
-
- internal fun isRetryableProviderFailure(error: Exception): Boolean =
-  when (error) {
-   is AIProviderException -> error.kind in setOf(
-    AIProviderFailureKind.QUOTA,
-    AIProviderFailureKind.TIMEOUT,
-    AIProviderFailureKind.NETWORK,
-    AIProviderFailureKind.SERVER,
-   )
-   is IllegalStateException, is IllegalArgumentException -> false
-   else -> true
-  }
 
  /** Generate a proposed plan only. This method does not execute device actions. */
  suspend fun planGoal(text: String): String {
