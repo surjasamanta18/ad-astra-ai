@@ -199,9 +199,9 @@ class AstraListeningService : Service() {
                             )
                         }
                     }
+                } finally {
+                    Handler(Looper.getMainLooper()).post { resumeAfterCaptureThread() }
                 }
-            } finally {
-                Handler(Looper.getMainLooper()).post { resumeAfterCaptureThread() }
             }, "AstraMicCapture").also { it.start() }
         } catch (error: Exception) {
             running = false
