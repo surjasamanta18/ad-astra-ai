@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AstraDatabaseMigrationTest {
     @Test
-    fun versionOneDatabaseMigratesThroughVoiceOutboxAndPreservesChat() = runBlocking {
+    fun versionOneDatabaseMigratesThroughVoiceOutboxAndPreservesChat() = runBlocking<Unit> {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "astra-migration-test.db"
         context.deleteDatabase(databaseName)
