@@ -195,9 +195,22 @@ class AstraBackgroundAgentWorker(
         val database = AstraDatabase.get(applicationContext)
         val dao = database.dao()
         val command = dao.voiceCommand(requestId.toString()) ?: return Result.failure()
-        if (command.status == "completed" || command.status == "failed") return Result.success()
+        if (VoiceCommandWorkerPolicy.isTerminal(command.status)) return Result.success()
         val notificationId = requestId.hashCode()
         AstraBackgroundAgent.ensureChannel(applicationContext)
+        val claimed = dao.claimVoiceCommand(requestId.toString(), System.currentTimeMillis())
+        if (claimed == 0) {
+            val current = dao.voiceCommand(requestId.toString())
+            if (VoiceCommandWorkerPolicy.shouldReviewAfterFailedClaim(current?.status)) {
+                markNeedsReview(
+                    database,
+                    requestId,
+                    notificationId,
+                    "Astra could not confirm whether the provider completed this request. Review the saved command before retrying.",
+                )
+            }
+            return Result.success()
+        }
         AstraBackgroundAgent.postNotification(
             applicationContext,
             notificationId,
@@ -206,10 +219,21 @@ class AstraBackgroundAgentWorker(
             ongoing = true
         )
 
+        var providerCallStarted = false
         return try {
-            dao.updateVoiceCommandStatus(requestId.toString(), "processing", System.currentTimeMillis())
             val repository = AstraRepository(dao, applicationContext)
-            val result = repository.sendForBackground(command.transcript)
+            providerCallStarted = true
+            val result = repository.sendForBackground(command.transcript, requestId.toString())
+            if (result.uncertain) {
+                markNeedsReview(
+                    database,
+                    requestId,
+                    notificationId,
+                    "The provider may have received this command, but Astra couldn't confirm the response. Review before retrying.",
+                    result.reply,
+                )
+                return Result.success()
+            }
             if (WorkerRetryPolicy.shouldRetry(result.retryable, runAttemptCount, MAX_RETRIES)) {
                 dao.updateVoiceCommandStatus(requestId.toString(), "queued", System.currentTimeMillis())
                 AstraBackgroundAgent.postNotification(
@@ -225,11 +249,11 @@ class AstraBackgroundAgentWorker(
                 result.reply.startsWith("I couldn't reach the AI provider:")
             database.withTransaction {
                 val latest = dao.voiceCommand(requestId.toString())
-                if (latest != null && latest.status != "completed" && latest.status != "failed") {
+                if (latest?.status == "processing") {
                     dao.addMessage(MessageEntity(text = result.reply, isUser = false))
                     dao.updateVoiceCommandStatus(
                         requestId.toString(),
-                        if (providerFailed) "failed" else "completed",
+                        VoiceCommandWorkerPolicy.resultStatus(uncertain = false, failed = providerFailed),
                         System.currentTimeMillis()
                     )
                 }
@@ -244,10 +268,46 @@ class AstraBackgroundAgentWorker(
             )
             if (providerFailed) Result.failure() else Result.success()
         } catch (cancelled: CancellationException) {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching {
+                    markNeedsReview(
+                        database,
+                        requestId,
+                        notificationId,
+                        "Processing stopped before Astra could confirm the provider result. Review before retrying.",
+                    )
+                }
+                AstraBackgroundAgent.postNotification(
+                    applicationContext,
+                    notificationId,
+                    "Ad Astra needs review",
+                    "Processing was cancelled. Review the saved command before retrying.",
+                    ongoing = false,
+                )
+            }
             throw cancelled
         } catch (_: Exception) {
             runCatching {
-                dao.updateVoiceCommandStatus(requestId.toString(), "queued", System.currentTimeMillis())
+                if (providerCallStarted) {
+                    markNeedsReview(
+                        database,
+                        requestId,
+                        notificationId,
+                        "Astra stopped after contacting the provider and could not confirm the result. Review before retrying.",
+                    )
+                } else {
+                    dao.updateVoiceCommandStatus(requestId.toString(), "queued", System.currentTimeMillis())
+                }
+            }
+            if (providerCallStarted) {
+                AstraBackgroundAgent.postNotification(
+                    applicationContext,
+                    notificationId,
+                    "Ad Astra needs review",
+                    "Astra could not confirm the provider result. Review the saved command before retrying.",
+                    ongoing = false,
+                )
+                return Result.failure()
             }
             AstraBackgroundAgent.postNotification(
                 applicationContext,
@@ -266,5 +326,31 @@ class AstraBackgroundAgentWorker(
 
     private companion object {
         const val MAX_RETRIES = 5
+    }
+
+    private suspend fun markNeedsReview(
+        database: AstraDatabase,
+        requestId: UUID,
+        notificationId: Int,
+        message: String,
+        providerReply: String? = null,
+    ) {
+        database.withTransaction {
+            if (database.dao().markVoiceCommandNeedsReview(
+                    requestId.toString(),
+                    VoiceCommandWorkerPolicy.reviewStatus(),
+                    System.currentTimeMillis(),
+                ) > 0
+            ) {
+                database.dao().addMessage(MessageEntity(text = providerReply ?: message, isUser = false))
+            }
+        }
+        AstraBackgroundAgent.postNotification(
+            applicationContext,
+            notificationId,
+            "Ad Astra needs review",
+            message,
+            ongoing = false,
+        )
     }
 }

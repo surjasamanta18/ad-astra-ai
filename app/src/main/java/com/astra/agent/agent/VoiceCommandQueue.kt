@@ -16,6 +16,21 @@ internal object WorkerRetryPolicy {
         retryable && runAttemptCount < maxAttempts - 1
 }
 
+internal object VoiceCommandWorkerPolicy {
+    fun isTerminal(status: String): Boolean =
+        status in setOf("completed", "failed", "needs_review")
+
+    fun shouldReviewAfterFailedClaim(status: String?): Boolean = status == "processing"
+
+    fun resultStatus(uncertain: Boolean, failed: Boolean): String = when {
+        uncertain -> reviewStatus()
+        failed -> "failed"
+        else -> "completed"
+    }
+
+    fun reviewStatus(): String = "needs_review"
+}
+
 internal class VoiceCommandQueue(
     private val store: VoiceCommandStore,
     private val scheduler: VoiceCommandScheduler,

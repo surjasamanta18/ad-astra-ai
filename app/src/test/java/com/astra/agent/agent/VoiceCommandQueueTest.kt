@@ -62,6 +62,18 @@ class VoiceCommandQueueTest {
         assertEquals(false, WorkerRetryPolicy.shouldRetry(false, 0, 5))
     }
 
+    @Test
+    fun workerNeverClaimsInterruptedProcessingAsAQueuedRetry() {
+        assertEquals(false, VoiceCommandWorkerPolicy.isTerminal("queued"))
+        assertEquals(false, VoiceCommandWorkerPolicy.shouldReviewAfterFailedClaim("queued"))
+        assertEquals(true, VoiceCommandWorkerPolicy.shouldReviewAfterFailedClaim("processing"))
+        assertEquals(true, VoiceCommandWorkerPolicy.isTerminal("needs_review"))
+        assertEquals("completed", VoiceCommandWorkerPolicy.resultStatus(uncertain = false, failed = false))
+        assertEquals("failed", VoiceCommandWorkerPolicy.resultStatus(uncertain = false, failed = true))
+        assertEquals("needs_review", VoiceCommandWorkerPolicy.resultStatus(uncertain = true, failed = false))
+        assertEquals("needs_review", VoiceCommandWorkerPolicy.reviewStatus())
+    }
+
     private class FakeStore : VoiceCommandStore {
         private val commands = linkedMapOf<String, String>()
         val savedTranscripts = mutableListOf<String>()

@@ -33,9 +33,7 @@ import java.util.UUID
 
 /** Finishes after enqueue so the app that was underneath becomes visible again. */
 class AstraVoiceCommandActivity : ComponentActivity() {
-    private val beginRecognitionRunnable = Runnable {
-        if (!isFinishing && !isDestroyed) beginRecognition()
-    }
+    private val mainHandler by lazy { android.os.Handler(mainLooper) }
     private var recognizer: SpeechRecognizer? = null
     private var status by mutableStateOf("Preparing voice input…")
     private var command by mutableStateOf("")
@@ -43,9 +41,33 @@ class AstraVoiceCommandActivity : ComponentActivity() {
     private var listening by mutableStateOf(false)
     private var requestId: UUID? = null
     private var requestTranscript: String? = null
+    private var pendingTranscript: String? = null
+    private var finishWhenReleased = false
+    private var englishFallbackAttempted = false
+    private val releaseTimeout = Runnable { speechMicHandoff.releaseTimedOut() }
+    private val speechMicHandoff by lazy {
+        SpeechMicHandoff(
+            cancelRecognizer = { recognizer?.cancel() },
+            destroyRecognizer = {
+                mainHandler.removeCallbacks(releaseTimeout)
+                recognizer?.destroy()
+                recognizer = null
+                VoicePreferences.clearSpeechMicActive(this)
+            },
+            onReleased = {
+                val queuedTranscript = pendingTranscript
+                pendingTranscript = null
+                if (!queuedTranscript.isNullOrBlank()) submitCommand(queuedTranscript)
+                if (finishWhenReleased) finish()
+                if (isFinishing || isDestroyed) rearmWakeListening()
+            },
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        VoicePreferences.recoverSpeechMicAfterProcessDeath(this)
+        VoicePreferences.recoverWakeHandoffAfterProcessDeath(this)
         requestId = savedInstanceState?.getString(STATE_REQUEST_ID)?.let {
             runCatching { UUID.fromString(it) }.getOrNull()
         }
@@ -94,12 +116,15 @@ class AstraVoiceCommandActivity : ComponentActivity() {
                 }
             }
         }
-        // Let the wake-word service release AudioRecord before SpeechRecognizer opens the mic.
-        android.os.Handler(mainLooper).postDelayed(beginRecognitionRunnable, 450L)
+        if (savedInstanceState == null) beginRecognition()
     }
 
-    private fun beginRecognition() {
+    private fun beginRecognition(languageOverride: VoiceRecognitionLanguage? = null) {
         if (busy || listening) return
+        if (speechMicHandoff.state == SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK) {
+            status = "Releasing the previous speech session. Type your command or try voice again shortly."
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             status = "Voice recognition isn't available. Type your command below."
             return
@@ -120,16 +145,27 @@ class AstraVoiceCommandActivity : ComponentActivity() {
                 }
                 override fun onError(error: Int) {
                     listening = false
-                    status = if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                    val languageUnavailable = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                         error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
-                    ) {
+                    speechMicHandoff.terminalCallback()
+                    status = if (languageUnavailable) {
                         "This recognition service doesn't support the selected language. Type your command or choose another language in Settings."
                     } else {
                         "I didn't catch that. Try again or type your command."
                     }
+                    if (languageUnavailable && VoiceRecognitionFallback.shouldRetryInEnglish(
+                            VoicePreferences.language(this@AstraVoiceCommandActivity),
+                            englishFallbackAttempted,
+                        )
+                    ) {
+                        englishFallbackAttempted = true
+                        status = "Selected language unavailable; trying English. You can type your command instead."
+                        mainHandler.post { beginRecognition(VoiceRecognitionLanguage.ENGLISH) }
+                    }
                 }
                 override fun onResults(results: Bundle?) {
                     listening = false
+                    speechMicHandoff.terminalCallback()
                     val transcript = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -150,7 +186,7 @@ class AstraVoiceCommandActivity : ComponentActivity() {
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                val language = VoicePreferences.language(this@AstraVoiceCommandActivity)
+                val language = languageOverride ?: VoicePreferences.language(this@AstraVoiceCommandActivity)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.localeTag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.localeTag)
@@ -160,9 +196,12 @@ class AstraVoiceCommandActivity : ComponentActivity() {
             }
             listening = true
             status = "Starting voice input…"
+            VoicePreferences.markSpeechMicActive(this)
+            speechMicHandoff.captureStarted()
             speech.startListening(intent)
         } catch (_: Exception) {
             listening = false
+            speechMicHandoff.terminalCallback()
             status = "Voice input couldn't start. Type your command below."
         }
     }
@@ -170,10 +209,21 @@ class AstraVoiceCommandActivity : ComponentActivity() {
     private fun submitCommand(raw: String) {
         val transcript = raw.trim()
         if (transcript.isBlank() || busy) return
+        if (speechMicHandoff.state == SpeechMicHandoffState.CAPTURING ||
+            speechMicHandoff.state == SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK
+        ) {
+            pendingTranscript = transcript
+            listening = false
+            speechMicHandoff.requestRelease()
+            mainHandler.removeCallbacks(releaseTimeout)
+            mainHandler.postDelayed(releaseTimeout, RELEASE_TIMEOUT_MS)
+            status = "Stopping voice input before saving your command…"
+            return
+        }
         busy = true
         listening = false
         status = "Saving your command and handing it to Astra…"
-        recognizer?.cancel()
+        if (speechMicHandoff.state == SpeechMicHandoffState.IDLE) speechMicHandoff.requestRelease()
         if (requestTranscript != transcript || requestId == null) {
             requestTranscript = transcript
             requestId = UUID.randomUUID()
@@ -199,10 +249,22 @@ class AstraVoiceCommandActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        android.os.Handler(mainLooper).removeCallbacks(beginRecognitionRunnable)
+        mainHandler.removeCallbacks(releaseTimeout)
         listening = false
-        recognizer?.destroy()
-        recognizer = null
+        if (speechMicHandoff.state == SpeechMicHandoffState.CAPTURING ||
+            speechMicHandoff.state == SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK
+        ) {
+            finishWhenReleased = isFinishing && !isChangingConfigurations
+            speechMicHandoff.requestRelease()
+            mainHandler.postDelayed(releaseTimeout, RELEASE_TIMEOUT_MS)
+        } else {
+            speechMicHandoff.requestRelease()
+            rearmWakeListening()
+        }
+        super.onDestroy()
+    }
+
+    private fun rearmWakeListening() {
         val listeningEnabled = VoicePreferences.isListeningEnabled(this)
         val microphonePermissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
             this,
@@ -210,6 +272,7 @@ class AstraVoiceCommandActivity : ComponentActivity() {
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (listeningEnabled && !microphonePermissionGranted) {
             VoicePreferences.setListeningEnabled(this, false)
+            VoicePreferences.clearWakeHandoffPending(this)
             AstraListeningSession.permissionDenied("Permission revoked - microphone remains off")
         } else if (ListeningRearmPolicy.shouldRearm(
                 enabled = listeningEnabled,
@@ -220,10 +283,10 @@ class AstraVoiceCommandActivity : ComponentActivity() {
         ) {
             VoicePreferences.startListeningIfEnabled(this)
         }
-        super.onDestroy()
     }
 
     private companion object {
+        const val RELEASE_TIMEOUT_MS = 5_000L
         const val STATE_REQUEST_ID = "voice_request_id"
         const val STATE_REQUEST_TRANSCRIPT = "voice_request_transcript"
         const val STATE_COMMAND = "voice_command"

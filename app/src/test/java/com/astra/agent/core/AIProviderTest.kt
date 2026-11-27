@@ -160,4 +160,22 @@ class AIProviderTest {
             assertTrue(!error.message.orEmpty().contains("Authorization"))
         }
     }
+
+    @Test
+    fun serverFailureAfterSubmissionIsMarkedAsUncertain() {
+        assertEquals(
+            true,
+            OpenAICompatibleProvider.httpFailure(503, requestMayHaveBeenAccepted = true)
+                .requestMayHaveBeenAccepted,
+        )
+        assertEquals(
+            false,
+            OpenAICompatibleProvider.httpFailure(503).requestMayHaveBeenAccepted,
+        )
+        assertEquals(
+            false,
+            OpenAICompatibleProvider.httpFailure(429, requestMayHaveBeenAccepted = true)
+                .requestMayHaveBeenAccepted,
+        )
+    }
 }

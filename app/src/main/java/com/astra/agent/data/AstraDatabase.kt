@@ -34,18 +34,20 @@ import kotlinx.coroutines.flow.Flow
  @Query("UPDATE execution_sessions SET status='interrupted',updatedAt=:now,failureDetail='App stopped during execution; explicit review required' WHERE status='running'") suspend fun markRunningSessionsInterrupted(now:Long)
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertVoiceCommand(command:VoiceCommandEntity):Long
  @Query("SELECT * FROM voice_commands WHERE requestId=:requestId") suspend fun voiceCommand(requestId:String):VoiceCommandEntity?
- @Query("SELECT * FROM voice_commands WHERE status IN ('queued','processing') ORDER BY createdAt ASC") suspend fun pendingVoiceCommands():List<VoiceCommandEntity>
+ @Query("SELECT * FROM voice_commands WHERE status='queued' ORDER BY createdAt ASC") suspend fun pendingVoiceCommands():List<VoiceCommandEntity>
  @Query("UPDATE voice_commands SET status=:status,updatedAt=:now WHERE requestId=:requestId") suspend fun updateVoiceCommandStatus(requestId:String,status:String,now:Long):Int
+ @Query("UPDATE voice_commands SET status='processing',updatedAt=:now WHERE requestId=:requestId AND status='queued'") suspend fun claimVoiceCommand(requestId:String,now:Long):Int
+ @Query("UPDATE voice_commands SET status=:status,updatedAt=:now WHERE requestId=:requestId AND status='processing'") suspend fun markVoiceCommandNeedsReview(requestId:String,status:String,now:Long):Int
 }
 @Database(entities=[MessageEntity::class,TaskEntity::class,MemoryEntity::class,ExecutionSessionEntity::class,ExecutionStepEntity::class,VoiceCommandEntity::class],version=3,exportSchema=false)
 abstract class AstraDatabase:RoomDatabase(){abstract fun dao():AstraDao
  companion object{
  @Volatile private var instance:AstraDatabase?=null
- private val MIGRATION_1_2=object:Migration(1,2){override fun migrate(db:SupportSQLiteDatabase){
+ internal val MIGRATION_1_2=object:Migration(1,2){override fun migrate(db:SupportSQLiteDatabase){
  db.execSQL("CREATE TABLE IF NOT EXISTS execution_sessions (sessionId TEXT NOT NULL PRIMARY KEY, summary TEXT NOT NULL, status TEXT NOT NULL, approvedAt INTEGER, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, failureDetail TEXT)")
  db.execSQL("CREATE TABLE IF NOT EXISTS execution_steps (sessionId TEXT NOT NULL, stepId TEXT NOT NULL, ordinal INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, detail TEXT NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(sessionId,stepId), FOREIGN KEY(sessionId) REFERENCES execution_sessions(sessionId) ON DELETE CASCADE)")
  db.execSQL("CREATE INDEX IF NOT EXISTS index_execution_steps_sessionId ON execution_steps(sessionId)")}}
- private val MIGRATION_2_3=object:Migration(2,3){override fun migrate(db:SupportSQLiteDatabase){
+ internal val MIGRATION_2_3=object:Migration(2,3){override fun migrate(db:SupportSQLiteDatabase){
  db.execSQL("CREATE TABLE IF NOT EXISTS voice_commands (requestId TEXT NOT NULL PRIMARY KEY, transcript TEXT NOT NULL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")}}
  fun get(context:Context)=instance?: synchronized(this){instance?:Room.databaseBuilder(context.applicationContext,AstraDatabase::class.java,"astra-local.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3).build().also{instance=it}}
  }
