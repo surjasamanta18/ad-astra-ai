@@ -44,9 +44,11 @@ class AstraVoiceCommandActivity : ComponentActivity() {
     private var pendingTranscript: String? = null
     private var finishWhenReleased = false
     private var englishFallbackAttempted = false
+    private lateinit var speechMicHandoff: SpeechMicHandoff
     private val releaseTimeout = Runnable { speechMicHandoff.releaseTimedOut() }
-    private val speechMicHandoff by lazy {
-        SpeechMicHandoff(
+
+    private fun initializeSpeechMicHandoff() {
+        speechMicHandoff = SpeechMicHandoff(
             cancelRecognizer = { recognizer?.cancel() },
             destroyRecognizer = {
                 mainHandler.removeCallbacks(releaseTimeout)
@@ -69,6 +71,7 @@ class AstraVoiceCommandActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initializeSpeechMicHandoff()
         VoicePreferences.recoverSpeechMicAfterProcessDeath(this)
         VoicePreferences.recoverWakeHandoffAfterProcessDeath(this)
         requestId = savedInstanceState?.getString(STATE_REQUEST_ID)?.let {
