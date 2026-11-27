@@ -77,6 +77,11 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v4
+      - name: Install Android 35 build packages for instrumentation tests
+        run: |
+          sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
       - uses: actions/download-artifact@v4
         with:
           name: ad-astra-debug-apk
@@ -93,6 +98,8 @@ jobs:
           test -r /dev/kvm
           test -w /dev/kvm
           echo 'KVM accelerator is available'
+      - name: Test API 30 instrumentation shell flow
+        run: bash .github/scripts/test-api30-instrumentation.sh
       - name: Run Android 11 API 30 emulator installation test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -103,12 +110,12 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           emulator-boot-timeout: 600
-          script: bash .github/scripts/install-api30.sh
-      - name: Upload Package Manager diagnostics
+          script: bash .github/scripts/api30-instrumentation.sh
+      - name: Upload API 30 diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android11-package-manager-diagnostics
+          name: android11-emulator-diagnostics
           if-no-files-found: warn
           path: |
             package-install.txt
@@ -116,3 +123,8 @@ jobs:
             package-manager.log
             package-path.txt
             package-dumpsys.txt
+            instrumentation-logcat.log
+            instrumentation-build.log
+            connected-debug-android-test.log
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/androidTests/connected/

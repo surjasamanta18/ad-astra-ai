@@ -31,12 +31,34 @@ class AstraListeningService : Service() {
     private val lifecycleLock = Any()
     @Volatile private var stopping = false
     @Volatile private var running = false
+    @Volatile private var handoffPending = false
+    @Volatile private var serviceDestroying = false
     @Volatile private var audioFocusHeld = false
     private var recorder: AudioRecord? = null
     private var captureThread: Thread? = null
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var wakeWordDetector: SherpaWakeWordDetector? = null
+    private val wakeWordHandoff = WakeWordHandoff(
+        releasePassiveCapture = {
+            stopCapture(
+                ListeningSessionStatus.STOPPED,
+                "Wake word detected - command capture handed off",
+                stopService = false,
+            )
+        },
+        launchCommandCapture = {
+            try {
+                startActivity(
+                    Intent(this, AstraVoiceCommandActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                )
+            } catch (_: Exception) {
+                // Android may block background Activity launches; the notification remains tappable.
+            }
+        },
+    )
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focus ->
         if (focus == AudioManager.AUDIOFOCUS_LOSS ||
@@ -51,31 +73,50 @@ class AstraListeningService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            VoicePreferences.setListeningEnabled(this, false)
+            handoffPending = false
+            VoicePreferences.clearWakeHandoffPending(this)
             stopCapture(ListeningSessionStatus.STOPPED, "Microphone session stopped")
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_RESUME) {
+            handoffPending = false
+            VoicePreferences.clearWakeHandoffPending(this)
+        }
+        if (intent == null && !VoicePreferences.isListeningEnabled(this)) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        VoicePreferences.recoverSpeechMicAfterProcessDeath(this)
+        VoicePreferences.recoverWakeHandoffAfterProcessDeath(this)
+        handoffPending = VoicePreferences.isWakeHandoffPending(this)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            VoicePreferences.setListeningEnabled(this, false)
+            VoicePreferences.clearWakeHandoffPending(this)
+            handoffPending = false
             AstraListeningSession.permissionDenied("Permission denied - microphone remains off")
             stopCapture(ListeningSessionStatus.PERMISSION_DENIED, "Permission denied - microphone remains off")
             stopSelf()
             return START_NOT_STICKY
         }
         synchronized(lifecycleLock) {
-            if (stopping || running || captureThread?.isAlive == true) return START_NOT_STICKY
+            if (stopping || running || captureThread?.isAlive == true) return START_STICKY
         }
-        if (!AstraListeningSession.startRequested()) return START_NOT_STICKY
         try {
             createChannel()
-            startForegroundCompat(buildNotification())
+            val speechActive = VoicePreferences.isSpeechMicActive(this)
+            startForegroundCompat(buildNotification(speechActive || handoffPending))
+            if (speechActive || handoffPending) return START_STICKY
+            if (!AstraListeningSession.startRequested()) return START_STICKY
             synchronized(lifecycleLock) {
                 if (stopping) return START_NOT_STICKY
-                if (!requestAudioFocus()) throw IllegalStateException("Audio focus unavailable")
+                // Passive wake-word detection must not take audio focus away from media apps.
                 startCapture()
             }
         } catch (error: Exception) {
             stopCapture(ListeningSessionStatus.FAILED, "Unable to start: ${error.message ?: "unknown error"}")
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startForegroundCompat(notification: Notification) {
@@ -88,6 +129,7 @@ class AstraListeningService : Service() {
 
     private fun startCapture() {
         if (running || captureThread?.isAlive == true) return
+        wakeWordHandoff.reset()
         if (WakeWordModelGate.verify(this) != WakeWordModelAvailability.AVAILABLE) {
             throw IllegalStateException("Wake-word model verification failed")
         }
@@ -103,7 +145,7 @@ class AstraListeningService : Service() {
         try {
             wakeWordDetector = SherpaWakeWordDetector(this)
             wakeWordDetector?.start {
-                AstraListeningSession.detected()
+                Handler(Looper.getMainLooper()).post { onWakeWordDetected() }
             }
             audio.startRecording()
             running = true
@@ -157,6 +199,8 @@ class AstraListeningService : Service() {
                             )
                         }
                     }
+                } finally {
+                    Handler(Looper.getMainLooper()).post { resumeAfterCaptureThread() }
                 }
             }, "AstraMicCapture").also { it.start() }
         } catch (error: Exception) {
@@ -167,6 +211,73 @@ class AstraListeningService : Service() {
             audio.release()
             recorder = null
             throw error
+        }
+    }
+
+
+    private fun onWakeWordDetected() {
+        if (!running) return
+        handoffPending = true
+        VoicePreferences.markWakeHandoffPending(this)
+        AstraListeningSession.detected()
+        postCommandCaptureNotification()
+        wakeWordHandoff.begin()
+    }
+
+    private fun resumeAfterCaptureThread() {
+        if (serviceDestroying || handoffPending || !VoicePreferences.isListeningEnabled(this) ||
+            VoicePreferences.isSpeechMicActive(this) || running || stopping
+        ) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            VoicePreferences.setListeningEnabled(this, false)
+            AstraListeningSession.permissionDenied("Permission revoked - microphone remains off")
+            stopSelf()
+            return
+        }
+        synchronized(lifecycleLock) {
+            if (serviceDestroying || running || stopping || captureThread?.isAlive == true || handoffPending) return
+            try {
+                if (AstraListeningSession.startRequested()) startCapture()
+            } catch (error: Exception) {
+                stopCapture(ListeningSessionStatus.FAILED, "Unable to resume: ${error.message ?: "unknown error"}")
+            }
+        }
+    }
+
+    private fun postCommandCaptureNotification() {
+        val channelId = "astra_voice_handoff"
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                channelId,
+                "Ad Astra voice handoff",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply { description = "Tap to speak after Ad Astra detects its wake phrase." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val openIntent = Intent(this, AstraVoiceCommandActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        )
+        val openPending = PendingIntent.getActivity(
+            this,
+            8403,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        )
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Hey Ad Astra detected")
+            .setContentText("Tap to speak your command.")
+            .setContentIntent(openPending)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .addAction(android.R.drawable.ic_btn_speak_now, "Speak command", openPending)
+            .build()
+        try {
+            getSystemService(NotificationManager::class.java).notify(8403, notification)
+        } catch (_: SecurityException) {
+            // Direct Activity launch may still succeed when notifications are disabled.
         }
     }
 
@@ -202,7 +313,11 @@ class AstraListeningService : Service() {
         return granted
     }
 
-    private fun stopCapture(status: ListeningSessionStatus, message: String) {
+    private fun stopCapture(
+        status: ListeningSessionStatus,
+        message: String,
+        stopService: Boolean = true,
+    ) {
         val (audio, thread) = synchronized(lifecycleLock) {
             if (stopping) return
             stopping = true
@@ -211,7 +326,10 @@ class AstraListeningService : Service() {
         }
 
         when (status) {
-            ListeningSessionStatus.PERMISSION_DENIED -> AstraListeningSession.permissionDenied(message)
+            ListeningSessionStatus.PERMISSION_DENIED -> {
+                VoicePreferences.setListeningEnabled(this, false)
+                AstraListeningSession.permissionDenied(message)
+            }
             ListeningSessionStatus.FAILED -> AstraListeningSession.failed(message)
             else -> AstraListeningSession.stopped(message)
         }
@@ -245,8 +363,12 @@ class AstraListeningService : Service() {
             }
             stopping = false
         }
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
-        stopSelf()
+        if (stopService) {
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+            stopSelf()
+        } else {
+            startForegroundCompat(buildNotification(commandCapture = true))
+        }
     }
 
     private fun createChannel() {
@@ -256,7 +378,7 @@ class AstraListeningService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(commandCapture: Boolean = false): Notification {
         val stopIntent = Intent(this, AstraListeningService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
         val openPending = PendingIntent.getActivity(this, 2, Intent(this, com.astra.agent.MainActivity::class.java).apply {
@@ -265,8 +387,14 @@ class AstraListeningService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(openPending)
-            .setContentTitle("Ad Astra microphone session active")
-            .setContentText("Microphone is on. Listening locally for Hey Ad Astra.")
+            .setContentTitle(
+                if (commandCapture) "Ad Astra is capturing your command"
+                else "Ad Astra microphone session active"
+            )
+            .setContentText(
+                if (commandCapture) "Wake-word listening will resume after voice input is released."
+                else "Microphone is on. Listening locally for Hey Ad Astra."
+            )
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopPending)
@@ -274,6 +402,7 @@ class AstraListeningService : Service() {
     }
 
     override fun onDestroy() {
+        serviceDestroying = true
         stopCapture(ListeningSessionStatus.STOPPED, "Microphone session stopped")
         super.onDestroy()
     }
@@ -281,6 +410,7 @@ class AstraListeningService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.astra.agent.voice.STOP"
+        const val ACTION_RESUME = "com.astra.agent.voice.RESUME"
         const val CHANNEL_ID = "astra_mic_session"
         const val NOTIFICATION_ID = 8401
     }
