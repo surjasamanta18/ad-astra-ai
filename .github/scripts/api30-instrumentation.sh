@@ -1,6 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+capture_instrumentation_diagnostics() {
+  local status=$?
+  trap - EXIT
+
+  if adb get-state >/dev/null 2>&1; then
+    adb logcat -d -b all -t 5000 > instrumentation-logcat.log 2>&1 ||
+      echo "Unable to capture emulator logcat diagnostics" >&2
+  fi
+
+  exit "$status"
+}
+trap capture_instrumentation_diagnostics EXIT
+
 # Verify the exact APK downloaded from the build job can install.
 bash .github/scripts/install-api30.sh
 
@@ -8,13 +21,14 @@ bash .github/scripts/install-api30.sh
 # signing key. Remove the artifact-signed install first.
 adb uninstall com.astra.agent
 
-# `pm path` may exit successfully while printing an error for a missing
-# package. Only a real `package:` result means the app is still installed.
-PACKAGE_PATH="$(adb shell pm path com.astra.agent 2>&1 | tr -d '\r')"
-if printf '%s\n' "$PACKAGE_PATH" | grep -q '^package:'; then
-  echo "Ad Astra remained installed after uninstall: $PACKAGE_PATH" >&2
+# Listing packages succeeds when the package is absent; `pm path` returns a
+# failure status for that expected case on some Android releases.
+PACKAGE_LIST="$(adb shell pm list packages --user 0 com.astra.agent | tr -d '\r')"
+if printf '%s\n' "$PACKAGE_LIST" | grep -Fxq 'package:com.astra.agent'; then
+  echo "Ad Astra remained installed after uninstall: $PACKAGE_LIST" >&2
   exit 1
 fi
-echo "Confirmed Ad Astra is uninstalled: ${PACKAGE_PATH:-no package path returned}"
+echo "Confirmed Ad Astra is uninstalled: ${PACKAGE_LIST:-no package entry returned}"
 
-./gradlew connectedDebugAndroidTest
+./gradlew assembleDebug 2>&1 | tee instrumentation-build.log
+./gradlew connectedDebugAndroidTest 2>&1 | tee connected-debug-android-test.log
