@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AstraDatabaseMigrationTest {
     @Test
-    fun versionTwoDatabaseMigratesAndPersistsVoiceCommands() = runBlocking {
+    fun versionOneDatabaseMigratesThroughVoiceOutboxAndPreservesChat() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "astra-migration-test.db"
         context.deleteDatabase(databaseName)
@@ -29,16 +29,9 @@ class AstraDatabaseMigrationTest {
             "CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, content TEXT NOT NULL, createdAt INTEGER NOT NULL)"
         )
         legacy.execSQL(
-            "CREATE TABLE execution_sessions (sessionId TEXT NOT NULL PRIMARY KEY, summary TEXT NOT NULL, status TEXT NOT NULL, approvedAt INTEGER, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, failureDetail TEXT)"
-        )
-        legacy.execSQL(
-            "CREATE TABLE execution_steps (sessionId TEXT NOT NULL, stepId TEXT NOT NULL, ordinal INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, detail TEXT NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(sessionId, stepId), FOREIGN KEY(sessionId) REFERENCES execution_sessions(sessionId) ON UPDATE NO ACTION ON DELETE CASCADE)"
-        )
-        legacy.execSQL("CREATE INDEX index_execution_steps_sessionId ON execution_steps(sessionId)")
-        legacy.execSQL(
             "INSERT INTO messages(text, isUser, createdAt) VALUES ('Existing chat survives', 1, 1)"
         )
-        legacy.version = 2
+        legacy.version = 1
         legacy.close()
 
         val database = Room.databaseBuilder(context, AstraDatabase::class.java, databaseName)
