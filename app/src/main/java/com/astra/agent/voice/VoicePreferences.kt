@@ -77,12 +77,20 @@ internal class SpeechMicHandoff(
         when (state) {
             SpeechMicHandoffState.CAPTURING -> {
                 state = SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK
-                cancelRecognizer()
+                try {
+                    cancelRecognizer()
+                } catch (_: Exception) {
+                    release()
+                }
             }
             SpeechMicHandoffState.IDLE -> release()
             SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK,
             SpeechMicHandoffState.RELEASED -> Unit
         }
+    }
+
+    fun activityDestroyed() {
+        requestRelease()
     }
 
     fun terminalCallback() {
@@ -100,8 +108,13 @@ internal class SpeechMicHandoff(
     private fun release() {
         if (state == SpeechMicHandoffState.RELEASED) return
         state = SpeechMicHandoffState.RELEASED
-        destroyRecognizer()
-        onReleased()
+        try {
+            destroyRecognizer()
+        } catch (_: Exception) {
+            // Still notify the owner so its persisted microphone lease can be cleared.
+        } finally {
+            onReleased()
+        }
     }
 }
 

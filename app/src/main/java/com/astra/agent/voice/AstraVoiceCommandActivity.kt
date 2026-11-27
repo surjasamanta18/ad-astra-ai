@@ -50,9 +50,12 @@ class AstraVoiceCommandActivity : ComponentActivity() {
             cancelRecognizer = { recognizer?.cancel() },
             destroyRecognizer = {
                 mainHandler.removeCallbacks(releaseTimeout)
-                recognizer?.destroy()
-                recognizer = null
-                VoicePreferences.clearSpeechMicActive(this)
+                try {
+                    recognizer?.destroy()
+                } finally {
+                    recognizer = null
+                    VoicePreferences.clearSpeechMicActive(this)
+                }
             },
             onReleased = {
                 val queuedTranscript = pendingTranscript
@@ -73,6 +76,7 @@ class AstraVoiceCommandActivity : ComponentActivity() {
         }
         requestTranscript = savedInstanceState?.getString(STATE_REQUEST_TRANSCRIPT)
         command = savedInstanceState?.getString(STATE_COMMAND).orEmpty()
+        pendingTranscript = savedInstanceState?.getString(STATE_PENDING_TRANSCRIPT)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -116,11 +120,26 @@ class AstraVoiceCommandActivity : ComponentActivity() {
                 }
             }
         }
-        if (savedInstanceState == null) beginRecognition()
+        if (savedInstanceState == null) {
+            beginRecognition()
+        } else {
+            pendingTranscript?.let(::submitCommand)
+        }
     }
 
     private fun beginRecognition(languageOverride: VoiceRecognitionLanguage? = null) {
         if (busy || listening) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.RECORD_AUDIO,
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            VoicePreferences.setListeningEnabled(this, false)
+            VoicePreferences.clearWakeHandoffPending(this)
+            AstraListeningSession.permissionDenied("Permission revoked - microphone remains off")
+            status = "Microphone permission is required for voice input. Type your command instead."
+            return
+        }
         if (speechMicHandoff.state == SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK) {
             status = "Releasing the previous speech session. Type your command or try voice again shortly."
             return
@@ -209,6 +228,10 @@ class AstraVoiceCommandActivity : ComponentActivity() {
     private fun submitCommand(raw: String) {
         val transcript = raw.trim()
         if (transcript.isBlank() || busy) return
+        if (requestTranscript != transcript || requestId == null) {
+            requestTranscript = transcript
+            requestId = UUID.randomUUID()
+        }
         if (speechMicHandoff.state == SpeechMicHandoffState.CAPTURING ||
             speechMicHandoff.state == SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK
         ) {
@@ -224,10 +247,6 @@ class AstraVoiceCommandActivity : ComponentActivity() {
         listening = false
         status = "Saving your command and handing it to Astra…"
         if (speechMicHandoff.state == SpeechMicHandoffState.IDLE) speechMicHandoff.requestRelease()
-        if (requestTranscript != transcript || requestId == null) {
-            requestTranscript = transcript
-            requestId = UUID.randomUUID()
-        }
         val stableRequestId = requestId ?: return
         lifecycleScope.launch {
             try {
@@ -245,6 +264,7 @@ class AstraVoiceCommandActivity : ComponentActivity() {
         requestId?.let { outState.putString(STATE_REQUEST_ID, it.toString()) }
         requestTranscript?.let { outState.putString(STATE_REQUEST_TRANSCRIPT, it) }
         outState.putString(STATE_COMMAND, command)
+        pendingTranscript?.let { outState.putString(STATE_PENDING_TRANSCRIPT, it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -255,10 +275,10 @@ class AstraVoiceCommandActivity : ComponentActivity() {
             speechMicHandoff.state == SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK
         ) {
             finishWhenReleased = isFinishing && !isChangingConfigurations
-            speechMicHandoff.requestRelease()
+            speechMicHandoff.activityDestroyed()
             mainHandler.postDelayed(releaseTimeout, RELEASE_TIMEOUT_MS)
         } else {
-            speechMicHandoff.requestRelease()
+            speechMicHandoff.activityDestroyed()
             rearmWakeListening()
         }
         super.onDestroy()
@@ -290,5 +310,6 @@ class AstraVoiceCommandActivity : ComponentActivity() {
         const val STATE_REQUEST_ID = "voice_request_id"
         const val STATE_REQUEST_TRANSCRIPT = "voice_request_transcript"
         const val STATE_COMMAND = "voice_command"
+        const val STATE_PENDING_TRANSCRIPT = "voice_pending_transcript"
     }
 }

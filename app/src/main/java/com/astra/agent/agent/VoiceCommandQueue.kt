@@ -5,6 +5,8 @@ internal data class QueuedVoiceCommand(val requestId: String, val transcript: St
 internal interface VoiceCommandStore {
     suspend fun saveIfAbsent(requestId: String, transcript: String): Boolean
     suspend fun pending(): List<QueuedVoiceCommand>
+    suspend fun staleProcessing(cutoff: Long): List<QueuedVoiceCommand>
+    suspend fun markNeedsReview(requestId: String, now: Long, cutoff: Long): Boolean
 }
 
 internal fun interface VoiceCommandScheduler {
@@ -31,6 +33,12 @@ internal object VoiceCommandWorkerPolicy {
     fun reviewStatus(): String = "needs_review"
 }
 
+internal object VoiceCommandRecoveryPolicy {
+    const val STALE_PROCESSING_TIMEOUT_MS = 5 * 60 * 1000L
+
+    fun staleCutoff(now: Long): Long = now - STALE_PROCESSING_TIMEOUT_MS
+}
+
 internal class VoiceCommandQueue(
     private val store: VoiceCommandStore,
     private val scheduler: VoiceCommandScheduler,
@@ -40,7 +48,11 @@ internal class VoiceCommandQueue(
         scheduler.schedule(requestId)
     }
 
-    suspend fun recover() {
+    suspend fun recover(now: Long = System.currentTimeMillis()) {
+        val cutoff = VoiceCommandRecoveryPolicy.staleCutoff(now)
+        store.staleProcessing(cutoff).forEach { command ->
+            store.markNeedsReview(command.requestId, now, cutoff)
+        }
         store.pending().forEach { scheduler.schedule(it.requestId) }
     }
 }

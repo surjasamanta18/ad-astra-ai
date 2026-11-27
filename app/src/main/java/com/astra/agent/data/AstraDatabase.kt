@@ -35,9 +35,11 @@ import kotlinx.coroutines.flow.Flow
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertVoiceCommand(command:VoiceCommandEntity):Long
  @Query("SELECT * FROM voice_commands WHERE requestId=:requestId") suspend fun voiceCommand(requestId:String):VoiceCommandEntity?
  @Query("SELECT * FROM voice_commands WHERE status='queued' ORDER BY createdAt ASC") suspend fun pendingVoiceCommands():List<VoiceCommandEntity>
+ @Query("SELECT * FROM voice_commands WHERE status='processing' AND updatedAt<=:cutoff ORDER BY updatedAt ASC") suspend fun staleProcessingVoiceCommands(cutoff:Long):List<VoiceCommandEntity>
  @Query("UPDATE voice_commands SET status=:status,updatedAt=:now WHERE requestId=:requestId") suspend fun updateVoiceCommandStatus(requestId:String,status:String,now:Long):Int
  @Query("UPDATE voice_commands SET status='processing',updatedAt=:now WHERE requestId=:requestId AND status='queued'") suspend fun claimVoiceCommand(requestId:String,now:Long):Int
  @Query("UPDATE voice_commands SET status=:status,updatedAt=:now WHERE requestId=:requestId AND status='processing'") suspend fun markVoiceCommandNeedsReview(requestId:String,status:String,now:Long):Int
+ @Query("UPDATE voice_commands SET status=:status,updatedAt=:now WHERE requestId=:requestId AND status='processing' AND updatedAt<=:cutoff") suspend fun recoverStaleVoiceCommand(requestId:String,status:String,now:Long,cutoff:Long):Int
 }
 @Database(entities=[MessageEntity::class,TaskEntity::class,MemoryEntity::class,ExecutionSessionEntity::class,ExecutionStepEntity::class,VoiceCommandEntity::class],version=3,exportSchema=false)
 abstract class AstraDatabase:RoomDatabase(){abstract fun dao():AstraDao

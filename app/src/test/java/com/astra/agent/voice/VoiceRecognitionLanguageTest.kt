@@ -104,6 +104,41 @@ class VoiceRecognitionLanguageTest {
     }
 
     @Test
+    fun activityDestructionWaitsForRecognizerReleaseAndThenNotifiesOwner() {
+        val events = mutableListOf<String>()
+        val handoff = SpeechMicHandoff(
+            cancelRecognizer = { events += "cancel" },
+            destroyRecognizer = { events += "destroy" },
+            onReleased = { events += "released" },
+        )
+        handoff.captureStarted()
+
+        handoff.activityDestroyed()
+
+        assertEquals(SpeechMicHandoffState.WAITING_FOR_TERMINAL_CALLBACK, handoff.state)
+        assertEquals(listOf("cancel"), events)
+        handoff.terminalCallback()
+        assertEquals(SpeechMicHandoffState.RELEASED, handoff.state)
+        assertEquals(listOf("cancel", "destroy", "released"), events)
+    }
+
+    @Test
+    fun recognizerTeardownFailuresDoNotLeaveTheMicrophoneLeasePending() {
+        var released = 0
+        val handoff = SpeechMicHandoff(
+            cancelRecognizer = { throw IllegalStateException("cancel failed") },
+            destroyRecognizer = { throw IllegalStateException("destroy failed") },
+            onReleased = { released++ },
+        )
+        handoff.captureStarted()
+
+        handoff.activityDestroyed()
+
+        assertEquals(SpeechMicHandoffState.RELEASED, handoff.state)
+        assertEquals(1, released)
+    }
+
+    @Test
     fun processRecoveryClearsOnlyAnActiveLeaseOwnedByAnotherProcess() {
         assertEquals(true, SpeechMicLeasePolicy.shouldRecoverAfterProcessDeath(true, 10, 11))
         assertEquals(false, SpeechMicLeasePolicy.shouldRecoverAfterProcessDeath(true, 10, 10))

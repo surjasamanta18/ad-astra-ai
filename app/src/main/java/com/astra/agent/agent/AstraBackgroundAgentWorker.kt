@@ -94,6 +94,36 @@ object AstraBackgroundAgent {
                     database.dao().pendingVoiceCommands().map {
                         QueuedVoiceCommand(it.requestId, it.transcript)
                     }
+
+                override suspend fun staleProcessing(cutoff: Long): List<QueuedVoiceCommand> =
+                    database.dao().staleProcessingVoiceCommands(cutoff).map {
+                        QueuedVoiceCommand(it.requestId, it.transcript)
+                    }
+
+                override suspend fun markNeedsReview(
+                    requestId: String,
+                    now: Long,
+                    cutoff: Long,
+                ): Boolean = database.withTransaction {
+                    if (database.dao().recoverStaleVoiceCommand(
+                            requestId,
+                            VoiceCommandWorkerPolicy.reviewStatus(),
+                            now,
+                            cutoff,
+                        ) == 0
+                    ) {
+                        false
+                    } else {
+                        database.dao().addMessage(
+                            MessageEntity(
+                                text = "Astra could not confirm whether the provider completed this saved command after processing stopped. Review it before retrying.",
+                                isUser = false,
+                            )
+                        )
+                        true
+                    }
+                }
+
             },
             scheduler = VoiceCommandScheduler { requestId ->
                 schedule(context, UUID.fromString(requestId))
