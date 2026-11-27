@@ -110,7 +110,18 @@ jobs:
           emulator-boot-timeout: 600
           script: |
             set -euo pipefail
+            # First verify the exact APK downloaded from the build job can install.
             bash .github/scripts/install-api30.sh
+
+            # Gradle rebuilds the app for connected tests with this job's debug
+            # signing key. Remove the artifact-signed install so Android can
+            # install the locally rebuilt test APK without a signature conflict.
+            adb uninstall com.astra.agent
+            if adb shell pm path com.astra.agent >/dev/null 2>&1; then
+              echo "Ad Astra remained installed after uninstall"
+              exit 1
+            fi
+
             ./gradlew connectedDebugAndroidTest
       - name: Upload Package Manager diagnostics
         if: always()
