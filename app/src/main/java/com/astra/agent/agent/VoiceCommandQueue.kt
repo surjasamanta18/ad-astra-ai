@@ -22,8 +22,6 @@ internal object VoiceCommandWorkerPolicy {
     fun isTerminal(status: String): Boolean =
         status in setOf("completed", "failed", "needs_review")
 
-    fun shouldReviewAfterFailedClaim(status: String?): Boolean = status == "processing"
-
     fun resultStatus(uncertain: Boolean, failed: Boolean): String = when {
         uncertain -> reviewStatus()
         failed -> "failed"
