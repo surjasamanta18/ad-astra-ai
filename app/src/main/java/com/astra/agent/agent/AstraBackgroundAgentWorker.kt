@@ -230,15 +230,9 @@ class AstraBackgroundAgentWorker(
         AstraBackgroundAgent.ensureChannel(applicationContext)
         val claimed = dao.claimVoiceCommand(requestId.toString(), System.currentTimeMillis())
         if (claimed == 0) {
-            val current = dao.voiceCommand(requestId.toString())
-            if (VoiceCommandWorkerPolicy.shouldReviewAfterFailedClaim(current?.status)) {
-                markNeedsReview(
-                    database,
-                    requestId,
-                    notificationId,
-                    "Astra could not confirm whether the provider completed this request. Review the saved command before retrying.",
-                )
-            }
+            // A processing row may belong to another live worker. Do not mark it for
+            // review here: that would race the owner and discard its eventual response.
+            // Abandoned processing rows are handled by the age-checked startup recovery.
             return Result.success()
         }
         AstraBackgroundAgent.postNotification(
