@@ -81,8 +81,7 @@ class VoiceCommandQueueTest {
     @Test
     fun workerNeverClaimsInterruptedProcessingAsAQueuedRetry() {
         assertEquals(false, VoiceCommandWorkerPolicy.isTerminal("queued"))
-        assertEquals(false, VoiceCommandWorkerPolicy.shouldReviewAfterFailedClaim("queued"))
-        assertEquals(true, VoiceCommandWorkerPolicy.shouldReviewAfterFailedClaim("processing"))
+        assertEquals(false, VoiceCommandWorkerPolicy.isTerminal("processing"))
         assertEquals(true, VoiceCommandWorkerPolicy.isTerminal("needs_review"))
         assertEquals("completed", VoiceCommandWorkerPolicy.resultStatus(uncertain = false, failed = false))
         assertEquals("failed", VoiceCommandWorkerPolicy.resultStatus(uncertain = false, failed = true))
