@@ -516,49 +516,52 @@ fun ActivityScreen(sessions: List<ExecutionSessionEntity>, onBack: () -> Unit = 
 }
 
 @Composable
+
 fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     var title by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("All") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ScreenHeader("Tasks", "Your plans, organised in one place.")
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("NEW TASK", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+    val pendingCount = tasks.count { it.status != "completed" }
+    val completedCount = tasks.size - pendingCount
+    val visibleTasks = when (filter) { "Pending" -> tasks.filter { it.status != "completed" }; "Completed" -> tasks.filter { it.status == "completed" }; else -> tasks }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Tasks", Modifier.weight(1f), fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            FilledIconButton(onClick = { title = "" }) { Icon(Icons.Default.Add, contentDescription = "Add task") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("All", "Pending", "Completed").forEach { item ->
+                FilterChip(selected = filter == item, onClick = { filter = item }, label = {
+                    Text(when (item) { "All" -> "All (${tasks.size})"; "Pending" -> "Pending ($pendingCount)"; else -> "Completed ($completedCount)" })
+                })
+            }
+        }
+        Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("What needs to get done?") }, shape = RoundedCornerShape(13.dp), singleLine = true)
                 Button(onClick = { if (title.isNotBlank()) { val value = title.trim(); title = ""; scope.launch { repo.addTask(value) } } }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Add task")
+                    Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(7.dp)); Text("Add task")
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("YOUR TASKS", fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.weight(1f))
-            Text("${tasks.size} total", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (tasks.isEmpty()) {
-            EmptyState(Icons.Default.CheckCircle, "Nothing on your list", "Tasks you add or approve will appear here.")
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-                items(tasks, key = { it.id }) { task ->
-                    Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = task.status == "completed",
-                                onCheckedChange = { checked -> scope.launch { repo.setTaskCompleted(task.id, checked) } }
-                            )
-                            Column(Modifier.weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(task.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                Text(task.status.replaceFirstChar { it.uppercase() }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (visibleTasks.isEmpty()) EmptyState(Icons.Default.CheckCircle, if (tasks.isEmpty()) "You're all caught up." else "No $filter tasks", if (tasks.isEmpty()) "Tasks you add or approve will appear here." else "Try another filter to see your tasks.")
+        else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+            items(visibleTasks, key = { it.id }) { task ->
+                Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 11.dp, end = 5.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (task.status == "completed") Icon(Icons.Default.CheckCircle, contentDescription = "Completed", tint = Color(0xFF159B69), modifier = Modifier.size(27.dp))
+                        else Checkbox(checked = false, onCheckedChange = { scope.launch { repo.setTaskCompleted(task.id, true) } })
+                        Column(Modifier.weight(1f).padding(horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(task.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(if (task.status == "completed") "Completed" else "Pending", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
         }
     }
 }
-
 @Composable
 private fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -573,14 +576,36 @@ private fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
 }
 
 @Composable
+
 fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: () -> Unit = {}) {
     var text by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        ScreenHeader("Memory", "Keep useful details close to your assistant.")
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("MEMORY STATUS  •  ACTIVE", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Memory", Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Icon(Icons.Default.Info, contentDescription = "Memory information", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Storage, tint = DeepElectric, modifier = Modifier.size(28.dp), contentDescription = null)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Memory Status", color = Deep, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Your saved information is stored on this device.", color = Color(0xFF405B80), fontSize = 11.sp)
+                    }
+                    Surface(color = Color(0xFFD4F4E7), shape = RoundedCornerShape(20.dp)) {
+                        Text("ACTIVE", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = Color(0xFF087B50), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text("${memories.size} saved memories", color = Deep, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                LinearProgressIndicator(progress = { if (memories.isEmpty()) 0f else (memories.size / 20f).coerceAtMost(1f) }, modifier = Modifier.fillMaxWidth(), color = Electric, trackColor = Color(0xFFB9D4F5))
+            }
+        }
+        Text("ADD A MEMORY", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Write something worth remembering…") }, shape = RoundedCornerShape(13.dp), minLines = 2)
                 Button(onClick = { if (text.isNotBlank()) { val value = text.trim(); text = ""; scope.launch { repo.saveMemory(value) } } }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Default.BookmarkAdd, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Save memory")
@@ -588,24 +613,21 @@ fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: ()
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("SAVED MEMORIES", fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, fontSize = 11.sp)
+            Text("SAVED MEMORIES", fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.weight(1f)); Text("${memories.size} saved", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (memories.isEmpty()) EmptyState(Icons.Default.Bookmarks, "Your memory is clear", "Save notes here to keep them available in Ad Astra.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            items(memories, key = { it.id }) { memory ->
-                Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 5.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Bookmark, tint = Electric, contentDescription = null)
-                        Text(memory.content, Modifier.weight(1f).padding(horizontal = 11.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
-                        IconButton(onClick = { scope.launch { repo.deleteMemory(memory.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete memory", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
+        else memories.forEach { memory ->
+            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(start = 13.dp, end = 4.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Bookmark, tint = Electric, contentDescription = null)
+                    Text(memory.content, Modifier.weight(1f).padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                    IconButton(onClick = { scope.launch { repo.deleteMemory(memory.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete memory", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
     }
 }
-
 @Composable
 fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -698,20 +720,16 @@ fun WakeListeningControls() {
 }
 
 @Composable
+
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Settings", modifier = Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("Settings", modifier = Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             IconButton(onClick = { }) { Icon(Icons.Default.Search, contentDescription = "Search settings") }
         }
         Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
-                    contentDescription = "Ad Astra AI",
-                    modifier = Modifier.size(50.dp),
-                    contentScale = ContentScale.Crop
-                )
+                Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra AI", modifier = Modifier.size(52.dp), contentScale = ContentScale.Crop)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text("Ad Astra AI", fontWeight = FontWeight.Bold, color = Deep, fontSize = 15.sp)
                     Text("v2.10.0", color = Color(0xFF506A8D), fontSize = 11.sp)
@@ -725,7 +743,8 @@ fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (Stri
         SettingsDestination("AI Provider & API Key", "Configure your AI provider", Icons.Default.VpnKey) { openSection("provider") }
         SettingsDestination("About", "App info and version", Icons.Default.Info) { }
     }
-}@Composable
+}
+@Composable
 fun SettingsDestination(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
