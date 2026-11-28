@@ -94,7 +94,6 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
-    val listeningState by AstraListeningSession.state.collectAsStateWithLifecycle()
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(950); showSplash = false }
 
