@@ -355,23 +355,26 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
 
 @Composable
 fun ActivityScreen(sessions: List<ExecutionSessionEntity>, onBack: () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Activity", "Review recent execution sessions and their status.")
-        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
-        Spacer(Modifier.height(4.dp))
-        if (sessions.isEmpty()) {
-            Text("No execution sessions recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(sessions, key = { it.sessionId }) { session ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(session.summary, fontWeight = FontWeight.SemiBold)
-                            Text("Status: ${session.status.uppercase()}", color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric)
-                            Text("Updated: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            session.failureDetail?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
-                            if (session.status == "interrupted") Text("Review this session before deciding what to do next.", fontWeight = FontWeight.Medium)
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        ScreenHeader("Activity & History", "A transparent record of assistant activity.")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("RECENT SESSIONS", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Spacer(Modifier.weight(1f)); Text("${sessions.size} records", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No activity yet", "Your completed and interrupted sessions will appear here.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+            items(sessions, key = { it.sessionId }) { session ->
+                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                                Icon(if (session.status == "interrupted") Icons.Default.WarningAmber else Icons.Default.History, contentDescription = null, tint = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric, modifier = Modifier.padding(8.dp).size(18.dp))
+                            }
+                            Text(session.summary, Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(session.status.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric)
                         }
+                        Text("Updated ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        session.failureDetail?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                     }
                 }
             }
@@ -383,17 +386,54 @@ fun ActivityScreen(sessions: List<ExecutionSessionEntity>, onBack: () -> Unit = 
 fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     var title by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Tasks", "Keep your next steps in one place.")
-        Row {
-            TextField(value = title, onValueChange = { title = it }, modifier = Modifier.weight(1f), placeholder = { Text("Add a task") })
-            IconButton(onClick = { if (title.isNotBlank()) { val value = title.trim(); title = ""; scope.launch { repo.addTask(value) } } }) { Icon(Icons.Default.Add, contentDescription = "Add") }
-        }
-        LazyColumn {
-            items(tasks) { task ->
-                ListItem(headlineContent = { Text(task.title) }, supportingContent = { Text(task.status) },
-                    trailingContent = { IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.Delete, contentDescription = "Delete") } })
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        ScreenHeader("Tasks", "Your plans, organised in one place.")
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("CREATE A TASK", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("What needs to get done?") }, shape = RoundedCornerShape(13.dp), singleLine = true)
+                Button(onClick = { if (title.isNotBlank()) { val value = title.trim(); title = ""; scope.launch { repo.addTask(value) } } }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Add task")
+                }
             }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("YOUR TASKS", fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.weight(1f))
+            Text("${tasks.size} total", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (tasks.isEmpty()) {
+            EmptyState(Icons.Default.CheckCircle, "Nothing on your list", "Tasks you add or approve will appear here.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(tasks, key = { it.id }) { task ->
+                    Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Electric, modifier = Modifier.padding(9.dp).size(17.dp))
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(task.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(task.status, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Icon(icon, contentDescription = null, tint = Electric, modifier = Modifier.padding(15.dp).size(28.dp))
+            }
+            Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -402,17 +442,31 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
 fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: () -> Unit = {}) {
     var text by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Memory", "Your saved notes stay on this device.")
-        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Home") }
-        Row {
-            TextField(value = text, onValueChange = { text = it }, modifier = Modifier.weight(1f), placeholder = { Text("Write a memory") })
-            IconButton(onClick = { if (text.isNotBlank()) { val value = text.trim(); text = ""; scope.launch { repo.saveMemory(value) } } }) { Icon(Icons.Default.Add, contentDescription = "Save") }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        ScreenHeader("Memory", "Keep useful details close to your assistant.")
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("SAVE A MEMORY", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Write something worth remembering…") }, shape = RoundedCornerShape(13.dp), minLines = 2)
+                Button(onClick = { if (text.isNotBlank()) { val value = text.trim(); text = ""; scope.launch { repo.saveMemory(value) } } }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Save memory")
+                }
+            }
         }
-        LazyColumn {
-            items(memories) { memory ->
-                ListItem(headlineContent = { Text(memory.content) },
-                    trailingContent = { IconButton(onClick = { scope.launch { repo.deleteMemory(memory.id) } }) { Icon(Icons.Default.Delete, contentDescription = "Delete") } })
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("SAVED MEMORIES", fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, fontSize = 11.sp)
+            Spacer(Modifier.weight(1f)); Text("${memories.size} saved", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (memories.isEmpty()) EmptyState(Icons.Default.Bookmarks, "Your memory is clear", "Save notes here to keep them available in Ad Astra.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+            items(memories, key = { it.id }) { memory ->
+                Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 5.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Bookmark, tint = Electric, contentDescription = null)
+                        Text(memory.content, Modifier.weight(1f).padding(horizontal = 11.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        IconButton(onClick = { scope.launch { repo.deleteMemory(memory.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete memory", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
             }
         }
     }
@@ -511,30 +565,48 @@ fun WakeListeningControls() {
 
 @Composable
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Settings", "Manage your assistant and preferences.")
-        Spacer(Modifier.height(4.dp))
-        ListItem(
-            headlineContent = { Text("Appearance") },
-            supportingContent = { Text("Use dark appearance") },
-            trailingContent = { Switch(checked = dark, onCheckedChange = setDark) }
-        )
-        SettingsDestination("Activity & History", "Execution sessions and previous runs", Icons.Default.History) { openSection("activity") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        ScreenHeader("Settings", "Make Ad Astra work the way you want.")
+        Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Icon(Icons.Default.DarkMode, contentDescription = null, tint = Electric, modifier = Modifier.padding(11.dp).size(21.dp))
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Appearance", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (dark) "Midnight theme enabled" else "Light theme enabled", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = dark, onCheckedChange = setDark)
+            }
+        }
+        Text("ASSISTANT", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = Electric)
+        SettingsDestination("AI Provider & API Key", "Provider, endpoint, model and secure key", Icons.Default.VpnKey) { openSection("provider") }
         SettingsDestination("Memory", "Saved notes and assistant context", Icons.Default.Bookmark) { openSection("memory") }
-        SettingsDestination("Tools & Permissions", "Device controls, microphone and accessibility", Icons.Default.Build) { openSection("tools") }
-        SettingsDestination("AI Provider & API Key", "Endpoint, model, secure key and connection test", Icons.Default.VpnKey) { openSection("provider") }
+        Text("CONTROL & PRIVACY", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = Electric)
+        SettingsDestination("Tools & Permissions", "Microphone, accessibility and device actions", Icons.Default.Security) { openSection("tools") }
+        SettingsDestination("Activity & History", "Review recent runs and their status", Icons.Default.History) { openSection("activity") }
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Shield, tint = Electric, contentDescription = null)
+                Text("Your device actions remain permission-gated and require confirmation.", Modifier.padding(start = 10.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
 @Composable
 fun SettingsDestination(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-        ListItem(
-            headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
-            supportingContent = { Text(subtitle) },
-            leadingContent = { Icon(icon, contentDescription = null, tint = Electric) },
-            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) }
-        )
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = RoundedCornerShape(11.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Icon(icon, contentDescription = null, tint = Electric, modifier = Modifier.padding(10.dp).size(21.dp))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
