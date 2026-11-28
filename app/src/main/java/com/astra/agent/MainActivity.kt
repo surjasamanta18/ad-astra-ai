@@ -10,6 +10,10 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.astra.agent.voice.AstraListeningSession
+import com.astra.agent.voice.AstraListeningService
+import com.astra.agent.voice.ListeningSessionStatus
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -51,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
@@ -89,6 +94,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val listeningState by AstraListeningSession.state.collectAsStateWithLifecycle()
 
     val lightColors = lightColorScheme(
         primary = Electric, secondary = DeepElectric, background = AppBackground,
@@ -114,7 +120,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                NavigationBar(
+                if (secondaryPage != "listening") NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp,
                     windowInsets = NavigationBarDefaults.windowInsets
@@ -139,11 +145,13 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                     "memory" -> MemoryScreen(memories, repo) { secondaryPage = null }
                     "tools" -> ToolsSettingsScreen(repo) { secondaryPage = null }
                     "provider" -> ProviderSettingsScreen { secondaryPage = null }
+                    "listening" -> ListeningScreen(onBack = { secondaryPage = null })
                     else -> when (tab) {
                         0 -> HomeScreen(
                             chat = { tab = 1; secondaryPage = null },
                             tasks = { tab = 2; secondaryPage = null },
-                            openSettings = { tab = 3; secondaryPage = null }
+                            openSettings = { tab = 3; secondaryPage = null },
+                            openVoice = { secondaryPage = "listening" }
                         )
                         1 -> ChatScreen(messages, repo, speak)
                         2 -> TaskScreen(tasks, repo)
@@ -159,7 +167,8 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
 fun HomeScreen(
     chat: () -> Unit,
     tasks: () -> Unit,
-    openSettings: () -> Unit
+    openSettings: () -> Unit,
+    openVoice: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
@@ -212,6 +221,11 @@ fun HomeScreen(
                 Quick("Tasks", "Your priorities", Icons.Default.Checklist, tasks, Modifier.weight(1f))
                 Quick("Settings", "Assistant setup", Icons.Default.Settings, openSettings, Modifier.weight(1f))
             }
+            OutlinedButton(onClick = openVoice, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                Icon(Icons.Default.Mic, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Open voice listening")
+            }
         }
 
         Card(
@@ -260,6 +274,104 @@ fun ScreenHeader(title: String, subtitle: String) {
         Text(subtitle, fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+@Composable
+fun ListeningScreen(onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val state by AstraListeningSession.state.collectAsStateWithLifecycle()
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            context.startForegroundService(Intent(context, AstraListeningService::class.java))
+        } else {
+            AstraListeningSession.permissionDenied("Microphone permission denied. The microphone remains off.")
+        }
+    }
+    val active = state.status == ListeningSessionStatus.ACTIVE
+    val starting = state.status == ListeningSessionStatus.STARTING
+    val statusColor = when (state.status) {
+        ListeningSessionStatus.ACTIVE -> Color(0xFF25A66A)
+        ListeningSessionStatus.FAILED, ListeningSessionStatus.PERMISSION_DENIED -> MaterialTheme.colorScheme.error
+        else -> Electric
+    }
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF020817)).padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
+            Text("VOICE SESSION", color = Color(0xFFAFC8F5), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Spacer(Modifier.weight(1f))
+            Text("AD ASTRA", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Box(
+                Modifier.size(210.dp).background(
+                    Brush.radialGradient(listOf(Color(0xFF1459D9), Color(0xFF09285C), Color(0xFF07152D))),
+                    CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.size(142.dp).background(Color(0xFF0B3474), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color(0xFF8EC5FF), modifier = Modifier.size(68.dp))
+                }
+            }
+            Text(
+                when {
+                    active -> "I'm listening"
+                    starting -> "Starting session…"
+                    state.status == ListeningSessionStatus.FAILED -> "Session unavailable"
+                    state.status == ListeningSessionStatus.PERMISSION_DENIED -> "Permission needed"
+                    else -> "Voice session is off"
+                },
+                color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                state.message,
+                color = Color(0xFFAFC8F5), fontSize = 13.sp, lineHeight = 19.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Surface(color = Color(0xFF0B1D3A), shape = RoundedCornerShape(30.dp)) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).background(statusColor, CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                    Text(state.status.name.replace('_', ' '), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!active && !starting) {
+                Button(
+                    onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006BFF))
+                ) {
+                    Icon(Icons.Default.Mic, contentDescription = null)
+                    Spacer(Modifier.width(9.dp))
+                    Text("Start listening")
+                }
+            } else {
+                Button(
+                    onClick = { context.startService(Intent(context, AstraListeningService::class.java).setAction(AstraListeningService.ACTION_STOP)) },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42332))
+                ) {
+                    Icon(Icons.Default.Stop, contentDescription = null)
+                    Spacer(Modifier.width(9.dp))
+                    Text("Stop microphone")
+                }
+            }
+            Text(
+                "The microphone runs only while this visible session is active. You can stop it here or from its notification.",
+                color = Color(0xFF8199BC), fontSize = 11.sp, lineHeight = 16.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
 @Composable
 fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
