@@ -95,6 +95,8 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
     val listeningState by AstraListeningSession.state.collectAsStateWithLifecycle()
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(950); showSplash = false }
 
     val lightColors = lightColorScheme(
         primary = Electric, secondary = DeepElectric, background = AppBackground,
@@ -117,7 +119,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
             extraLarge = RoundedCornerShape(18.dp)
         )
     ) {
-        Scaffold(
+        if (showSplash) BrandedSplashScreen() else Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 if (secondaryPage != "listening") NavigationBar(
@@ -160,6 +162,39 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+fun BrandedSplashScreen() {
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.radialGradient(
+                colors = listOf(Color(0xFF0C3478), Color(0xFF061B3C), Color(0xFF020817))
+            )
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(
+                Modifier.size(116.dp).background(
+                    Brush.radialGradient(listOf(Color(0xFF1B78FF), Color(0xFF0B2F6C), Color(0xFF071A38))),
+                    CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("A", color = Color.White, fontSize = 68.sp, fontWeight = FontWeight.Light)
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF9FCBFF), modifier = Modifier.size(22.dp).offset(x = 34.dp, y = (-34).dp))
+            }
+            Text("AD ASTRA AI", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+            Text("YOUR PERSONAL AI WORKSPACE", color = Color(0xFFAFC8F5), fontSize = 9.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp)
+        }
+        Text(
+            "THINK  ·  PLAN  ·  CREATE",
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
+            color = Color(0xFF7897C4), fontSize = 9.sp, letterSpacing = 2.sp
+        )
     }
 }
 
