@@ -16,6 +16,9 @@ import com.astra.agent.voice.AstraListeningService
 import com.astra.agent.voice.ListeningSessionStatus
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -142,7 +145,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
                 when (secondaryPage) {
-                    "activity" -> ActivityScreen(sessions) { secondaryPage = null }
+                    "activity" -> MaterialTheme(colorScheme = darkColors) { ActivityScreen(sessions) { secondaryPage = null } }
                     "memory" -> MemoryScreen(memories, repo) { secondaryPage = null }
                     "tools" -> ToolsSettingsScreen(repo) { secondaryPage = null }
                     "provider" -> ProviderSettingsScreen { secondaryPage = null }
@@ -154,7 +157,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                             openSettings = { tab = 3; secondaryPage = null },
                             openVoice = { secondaryPage = "listening" }
                         )
-                        1 -> ChatScreen(messages, repo, speak)
+                        1 -> MaterialTheme(colorScheme = darkColors) { ChatScreen(messages, repo, speak) }
                         2 -> TaskScreen(tasks, repo)
                         else -> SettingsScreen(dark, { dark = it }) { secondaryPage = it }
                     }
@@ -183,8 +186,12 @@ fun BrandedSplashScreen() {
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                Text("A", color = Color.White, fontSize = 68.sp, fontWeight = FontWeight.Light)
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF9FCBFF), modifier = Modifier.size(22.dp).offset(x = 34.dp, y = (-34).dp))
+                Image(
+                    painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
+                    contentDescription = "Official Ad Astra AI app icon",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
             }
             Text("AD ASTRA AI", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
             Text("YOUR PERSONAL AI WORKSPACE", color = Color(0xFFAFC8F5), fontSize = 9.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp)
@@ -206,9 +213,12 @@ fun HomeScreen(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.background).padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = Electric, modifier = Modifier.size(42.dp)) {
-                Box(contentAlignment = Alignment.Center) { Text("A", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Light) }
-            }
+            Image(
+                painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
+                contentDescription = "Ad Astra AI",
+                modifier = Modifier.size(42.dp),
+                contentScale = ContentScale.Crop
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("Ad Astra AI", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -696,9 +706,12 @@ fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (Stri
         }
         Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = CircleShape, color = DeepElectric, modifier = Modifier.size(50.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Text("A", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Light) }
-                }
+                Image(
+                    painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
+                    contentDescription = "Ad Astra AI",
+                    modifier = Modifier.size(50.dp),
+                    contentScale = ContentScale.Crop
+                )
                 Column(Modifier.padding(start = 12.dp)) {
                     Text("Ad Astra AI", fontWeight = FontWeight.Bold, color = Deep, fontSize = 15.sp)
                     Text("v2.10.0", color = Color(0xFF506A8D), fontSize = 11.sp)
