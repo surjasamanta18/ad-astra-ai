@@ -38,12 +38,12 @@ import com.astra.agent.automation.AstraAccessibilityService
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private val Electric = Color(0xFF1677FF)
-private val BrightElectric = Color(0xFF368BFF)
-private val DeepElectric = Color(0xFF0755C9)
-private val Deep = Color(0xFF063B86)
-private val Ice = Color(0xFFEAF3FF)
-private val AppBackground = Color(0xFFF8FAFD)
+private val Electric = Color(0xFF006BFF)
+private val BrightElectric = Color(0xFF168BFF)
+private val DeepElectric = Color(0xFF003BCE)
+private val Deep = Color(0xFF071A38)
+private val Ice = Color(0xFFF4F8FF)
+private val AppBackground = Color(0xFFF4F8FF)
 private val AppSurface = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
@@ -92,14 +92,14 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
 
     val lightColors = lightColorScheme(
         primary = Electric, secondary = DeepElectric, background = AppBackground,
-        surface = AppSurface, surfaceVariant = Color(0xFFF1F5FA),
-        onSurface = Color(0xFF172033), onSurfaceVariant = Color(0xFF667085)
+        surface = AppSurface, surfaceVariant = Color(0xFFDFE9FF),
+        onSurface = Color(0xFF071A38), onSurfaceVariant = Color(0xFF536783)
     )
     val darkColors = darkColorScheme(
         primary = BrightElectric, secondary = Color(0xFF9FC5FF),
-        background = Color(0xFF080D18), surface = Color(0xFF101827),
-        surfaceVariant = Color(0xFF1B2940), onSurface = Color(0xFFF5F8FF),
-        onSurfaceVariant = Color(0xFF9BAAC0)
+        background = Color(0xFF020817), surface = Color(0xFF071A38),
+        surfaceVariant = Color(0xFF102B54), onSurface = Color(0xFFF4F8FF),
+        onSurfaceVariant = Color(0xFFAFC8F5)
     )
     MaterialTheme(
         colorScheme = if (dark) darkColors else lightColors,
@@ -116,7 +116,8 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
             bottomBar = {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp
+                    tonalElevation = 0.dp,
+                    windowInsets = NavigationBarDefaults.windowInsets
                 ) {
                     val labels = listOf("Home", "Chat", "Tasks", "Settings")
                     val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Settings)
@@ -166,8 +167,8 @@ fun HomeScreen(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("AD ASTRA", color = Electric, fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp, fontSize = 13.sp)
-                Text("Personal AI assistant", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text("AD ASTRA AI", color = Electric, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.2.sp, fontSize = 14.sp)
+                Text("Your personal workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             Spacer(Modifier.weight(1f))
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
@@ -180,18 +181,18 @@ fun HomeScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = Deep)
         ) {
             Box(
                 Modifier.fillMaxWidth().background(
-                    Brush.linearGradient(listOf(Color(0xFF102C50), Color(0xFF071A33), Color(0xFF0B2450)))
-                ).padding(20.dp)
+                    Brush.linearGradient(listOf(Color(0xFF003BCE), Color(0xFF071A38), Color(0xFF020817)))
+                ).padding(22.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("YOUR SPACE. YOUR ASSISTANT.", color = Color(0xFF9FC5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Text("A clearer way\nto get things done.", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Plan, organise and work with Astra from one place.", color = Color(0xFFD2E1F5), fontSize = 13.sp)
+                    Text("YOUR AI. YOUR CONTROL.", color = Color(0xFF9FC5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Text("Make room for\nbigger ideas.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold)
+                    Text("Think, plan and get things done with Ad Astra.", color = Color(0xFFD2E1F5), fontSize = 13.sp, lineHeight = 19.sp)
                     Button(
                         onClick = chat,
                         shape = RoundedCornerShape(9.dp),
@@ -234,10 +235,10 @@ fun Quick(title: String, subtitle: String, icon: androidx.compose.ui.graphics.ve
     Card(
         onClick = go,
         modifier = modifier.height(94.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Surface(shape = RoundedCornerShape(9.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, tint = Electric, modifier = Modifier.size(18.dp))
@@ -253,9 +254,10 @@ fun Quick(title: String, subtitle: String, icon: androidx.compose.ui.graphics.ve
 
 @Composable
 fun ScreenHeader(title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-        Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text("AD ASTRA  /  WORKSPACE", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+        Text(title, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text(subtitle, fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 @Composable
