@@ -2,8 +2,6 @@ package com.astra.agent
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -26,22 +24,22 @@ fun AIProviderSettings() {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("AI Provider", style = MaterialTheme.typography.headlineSmall)
         Text("Enter an OpenAI-compatible HTTPS endpoint and model. Paste the key only into this field; it is encrypted using Android Keystore and is never added to the APK.", style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(endpoint, { endpoint = it }, label = { Text("API endpoint (provider base or /chat/completions)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(model, { model = it }, label = { Text("Model name") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(apiKey, { apiKey = it }, label = { Text(if (keySaved) "New API key (optional)" else "API key") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(endpoint, { endpoint = it; status = "" }, label = { Text("API endpoint (provider base or /chat/completions)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(model, { model = it; status = "" }, label = { Text("Model name") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(apiKey, { apiKey = it; status = "" }, label = { Text(if (keySaved) "New API key (optional)" else "API key") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         Text(if (keySaved) "A key is saved securely. Enter a replacement key to rotate it." else "No key saved yet.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy && endpoint.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank(), onClick = {
+            Button(enabled = !busy && endpoint.isNotBlank() && model.isNotBlank() && (apiKey.isNotBlank() || keySaved), onClick = {
                 status = ""
                 try {
                     val normalizedEndpoint = OpenAICompatibleConfig(endpoint.trim(), model.trim(), apiKey.trim()).normalizedEndpoint()
-                    store.save(PROVIDER_ID, apiKey.trim())
+                    if (apiKey.isNotBlank()) store.save(PROVIDER_ID, apiKey.trim())
                     prefs.edit().putString("endpoint", normalizedEndpoint).putString("model", model.trim()).apply()
                     endpoint = normalizedEndpoint
-                    keySaved = true
+                    keySaved = keySaved || apiKey.isNotBlank()
                     apiKey = ""
                     status = "Configuration saved securely."
                 } catch (_: Exception) { status = "Could not save credentials or configuration safely." }
