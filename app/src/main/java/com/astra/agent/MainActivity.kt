@@ -32,6 +32,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -551,13 +554,15 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     var title by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
     val scope = rememberCoroutineScope()
+    val taskInputFocus = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
     val pendingCount = tasks.count { it.status != "completed" }
     val completedCount = tasks.size - pendingCount
     val visibleTasks = when (filter) { "Pending" -> tasks.filter { it.status != "completed" }; "Completed" -> tasks.filter { it.status == "completed" }; else -> tasks }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Tasks", Modifier.weight(1f), fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            FilledIconButton(onClick = { title = "" }) { Icon(Icons.Default.Add, contentDescription = "Add task") }
+            FilledIconButton(onClick = { taskInputFocus.requestFocus(); keyboardController?.show() }) { Icon(Icons.Default.Add, contentDescription = "Add task") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("All", "Pending", "Completed").forEach { item ->
@@ -568,7 +573,7 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
         }
         Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("What needs to get done?") }, shape = RoundedCornerShape(13.dp), singleLine = true)
+                OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth().focusRequester(taskInputFocus), placeholder = { Text("What needs to get done?") }, shape = RoundedCornerShape(13.dp), singleLine = true)
                 Button(onClick = { if (title.isNotBlank()) { val value = title.trim(); title = ""; scope.launch { repo.addTask(value) } } }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(7.dp)); Text("Add task")
                 }
