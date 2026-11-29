@@ -493,35 +493,43 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
 }
 
 
+
 @Composable
 fun ActivityScreen(sessions: List<ExecutionSessionEntity>, onBack: () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        ScreenHeader("Activity & History", "A transparent record of assistant activity.")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("RECENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            Spacer(Modifier.weight(1f)); Text("${sessions.size} records", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().padding(horizontal = 17.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface) }
+            Column(Modifier.weight(1f)) {
+                Text("Activity & History", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("A transparent record of assistant activity", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("RECENT ACTIVITY", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.weight(1f))
+            Text("${sessions.size} records", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No activity yet", "Your completed and interrupted sessions will appear here.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
             items(sessions, key = { it.sessionId }) { session ->
-                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                                Icon(if (session.status == "interrupted") Icons.Default.WarningAmber else Icons.Default.History, contentDescription = null, tint = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric, modifier = Modifier.padding(8.dp).size(18.dp))
-                            }
-                            Text(session.summary, Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text(session.status.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric)
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Icon(if (session.status == "interrupted") Icons.Default.WarningAmber else Icons.Default.History, contentDescription = null, tint = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Color(0xFF38BDF8), modifier = Modifier.padding(10.dp).size(20.dp))
                         }
-                        Text("Updated ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        session.failureDetail?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                        Column(Modifier.weight(1f).padding(start = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(session.summary, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                            Text("Updated ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            session.failureDetail?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                        }
+                        Text(session.status.uppercase(), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Color(0xFF38BDF8))
                     }
                 }
             }
         }
     }
 }
-
 @Composable
 
 fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
@@ -635,6 +643,7 @@ fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: ()
         }
     }
 }
+
 @Composable
 fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -643,19 +652,81 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Tools & Permissions", "Manage the capabilities Astra can request.")
-        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
-        Text("Actions are limited and require your confirmation each time. Review the visible screen before confirming.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        WakeListeningControls()
-        Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }
-        OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
-        Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy, onClick = { pending = "scroll-forward" }) { Text("Scroll down") }
-            OutlinedButton(enabled = !busy, onClick = { pending = "scroll-back" }) { Text("Scroll up") }
+    val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Column(Modifier.weight(1f)) {
+                Text("Tools & Permissions", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Manage device access for Ad Astra", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.Info, contentDescription = "Information", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        result?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Security, tint = DeepElectric, modifier = Modifier.size(27.dp), contentDescription = null)
+                    Column(Modifier.padding(start = 10.dp)) {
+                        Text("Permission Overview", color = Deep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Grant only the access needed for features you use.", color = Color(0xFF405B80), fontSize = 10.sp)
+                    }
+                }
+                Text("Android controls these permissions. You can review or revoke access in system settings.", color = Color(0xFF405B80), fontSize = 10.sp)
+            }
+        }
+        Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Mic, tint = Electric, contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Microphone", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Voice commands and wake-word session", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (micGranted) "Granted" else "Not granted", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (micGranted) Color(0xFF159B69) else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                WakeListeningControls()
+                Divider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AccessibilityNew, tint = Electric, contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Accessibility & Screen Awareness", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Supported screen observation and approved actions", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Manage Accessibility permission") }
+                Divider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Notifications, tint = Electric, contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Notifications", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Voice-session status and app notifications", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }, modifier = Modifier.fillMaxWidth()) { Text("Manage notification permission") }
+                Divider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.BatteryChargingFull, tint = Electric, contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Background operation", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Android may limit background microphone activity.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))) }, modifier = Modifier.fillMaxWidth()) { Text("Open app settings") }
+            }
+        }
+        Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("CONFIRM A VISIBLE SCREEN ACTION", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.primary)
+                Text("Actions are limited and require your confirmation each time. Review the visible screen before confirming.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
+                Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !busy, onClick = { pending = "scroll-forward" }, modifier = Modifier.weight(1f)) { Text("Scroll down") }
+                    OutlinedButton(enabled = !busy, onClick = { pending = "scroll-back" }, modifier = Modifier.weight(1f)) { Text("Scroll up") }
+                }
+                result?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
+            }
+        }
     }
     pending?.let { action ->
         AlertDialog(onDismissRequest = { if (!busy) pending = null }, title = { Text("Confirm Android action") },
@@ -669,7 +740,6 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
             dismissButton = { TextButton(enabled = !busy, onClick = { pending = null }) { Text("Cancel") } })
     }
 }
-
 @Composable
 fun WakeListeningControls() {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -767,15 +837,21 @@ fun SettingsDestination(title: String, subtitle: String, icon: androidx.compose.
     }
 }
 
+
 @Composable
 fun ProviderSettingsScreen(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("AI Provider & API Key", "Configure your provider, endpoint, model and API key.")
-        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Column(Modifier.weight(1f)) {
+                Text("AI Provider & API Key", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Configure your AI provider", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.VpnKey, tint = MaterialTheme.colorScheme.primary, contentDescription = null)
+        }
         AIProviderSettings()
     }
 }
-
 @Composable
 fun ToolsSettingsScreen(repo: AstraRepository, onBack: () -> Unit) {
     ToolsScreen(repo, onBack)
