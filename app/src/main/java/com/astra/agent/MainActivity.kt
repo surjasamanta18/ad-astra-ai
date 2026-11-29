@@ -179,28 +179,25 @@ fun BrandedSplashScreen() {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                Modifier.size(116.dp).background(
-                    Brush.radialGradient(listOf(Color(0xFF1B78FF), Color(0xFF0B2F6C), Color(0xFF071A38))),
-                    CircleShape
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
-                    contentDescription = "Official Ad Astra AI app icon",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
-                )
-            }
+            Image(
+                painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
+                contentDescription = "Official Ad Astra AI app icon",
+                modifier = Modifier.size(210.dp),
+                contentScale = ContentScale.Fit
+            )
             Text("AD ASTRA AI", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-            Text("YOUR PERSONAL AI WORKSPACE", color = Color(0xFFAFC8F5), fontSize = 9.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp)
+            Text("YOUR AUTONOMOUS AI PHONE ASSISTANT", color = Color(0xFFAFC8F5), fontSize = 8.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.3.sp)
         }
-        Text(
-            "THINK  ·  PLAN  ·  CREATE",
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
-            color = Color(0xFF7897C4), fontSize = 9.sp, letterSpacing = 2.sp
-        )
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 38.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("“Hey Ad Astra”", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Box(Modifier.width(112.dp).height(3.dp).background(Color(0xFF173A70), RoundedCornerShape(4.dp))) {
+                Box(Modifier.fillMaxWidth(0.62f).fillMaxHeight().background(BrightElectric, RoundedCornerShape(4.dp)))
+            }
+        }
     }
 }
 
@@ -224,7 +221,7 @@ fun HomeScreen(
                 Text("Ad Astra AI", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).background(Color(0xFF159B69), CircleShape)); Spacer(Modifier.width(5.dp))
-                    Text("Connected", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Ready", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             IconButton(onClick = openSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
@@ -252,7 +249,7 @@ fun HomeScreen(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Ready to help you...", color = Deep, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Always here, always listening.", color = Color(0xFF405B80), fontSize = 11.sp)
+                    Text("Tap to start a voice session.", color = Color(0xFF405B80), fontSize = 11.sp)
                 }
             }
         }
@@ -449,9 +446,19 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
-        ScreenHeader("Conversation", "Your chat history stays stored on this device.")
-        Spacer(Modifier.height(8.dp))
-        Text(voiceSessionStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra", modifier = Modifier.size(38.dp), contentScale = ContentScale.Crop)
+            Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Ad Astra", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).background(Color(0xFF20B77A), CircleShape))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Chat history stays on this device", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                }
+            }
+            Icon(Icons.Default.MoreVert, contentDescription = "Conversation options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(voiceSessionStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         if (!speechAvailable) Text("Speech recognition is unavailable on this device.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         screenContextNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
@@ -600,7 +607,7 @@ fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: ()
                     }
                 }
                 Text("${memories.size} saved memories", color = Deep, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                LinearProgressIndicator(progress = { if (memories.isEmpty()) 0f else (memories.size / 20f).coerceAtMost(1f) }, modifier = Modifier.fillMaxWidth(), color = Electric, trackColor = Color(0xFFB9D4F5))
+                Text("Saved locally on this device", color = Color(0xFF405B80), fontSize = 10.sp)
             }
         }
         Text("ADD A MEMORY", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
@@ -725,14 +732,14 @@ fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (Stri
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Settings", modifier = Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            IconButton(onClick = { }) { Icon(Icons.Default.Search, contentDescription = "Search settings") }
+            Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
         Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra AI", modifier = Modifier.size(52.dp), contentScale = ContentScale.Crop)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text("Ad Astra AI", fontWeight = FontWeight.Bold, color = Deep, fontSize = 15.sp)
-                    Text("v2.10.0", color = Color(0xFF506A8D), fontSize = 11.sp)
+                    Text("v0.2.0", color = Color(0xFF506A8D), fontSize = 11.sp)
                 }
             }
         }
