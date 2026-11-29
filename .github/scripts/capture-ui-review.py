@@ -16,8 +16,21 @@ def adb(*args):
     return run(["adb", *args])
 
 def dump():
-    adb("shell", "uiautomator", "dump", "/sdcard/astra-window.xml")
-    return ET.fromstring(run(["adb", "exec-out", "cat", "/sdcard/astra-window.xml"], True))
+    last_output = ""
+    for attempt in range(8):
+        last_output = adb("shell", "uiautomator", "dump", "/sdcard/astra-window.xml")
+        raw = run(["adb", "shell", "cat", "/sdcard/astra-window.xml"])
+        xml_start = raw.find("<?xml")
+        if xml_start >= 0:
+            try:
+                return ET.fromstring(raw[xml_start:])
+            except ET.ParseError:
+                pass
+        time.sleep(0.5)
+    raise RuntimeError(
+        "Could not read a valid UI hierarchy after retries. "
+        f"uiautomator={last_output.strip()!r}; cat={raw[:240]!r}"
+    )
 
 def tap_text(target, exact=False, timeout=12):
     deadline = time.time() + timeout
