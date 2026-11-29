@@ -52,7 +52,7 @@ def capture(name, expected):
 
 adb("shell", "am", "force-stop", "com.astra.agent")
 adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
-time.sleep(.25)
+time.sleep(.95)
 with open(os.path.join(OUT, "01-splash.png"), "wb") as f:
     f.write(run(["adb", "exec-out", "screencap", "-p"], True))
 time.sleep(1.4)
