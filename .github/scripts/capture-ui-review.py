@@ -57,7 +57,7 @@ with open(os.path.join(OUT, "01-splash.png"), "wb") as f:
     f.write(run(["adb", "exec-out", "screencap", "-p"], True))
 time.sleep(1.4)
 capture("02-home", "Good Morning!")
-tap_text("Chat", exact=True); capture("03-chat", "Ad Astra")
+tap_text("Chat", exact=True); capture("03-chat", "Start a conversation")
 tap_text("Tasks", exact=True); capture("04-tasks", "Tasks")
 tap_text("Settings", exact=True); capture("05-settings", "Settings")
 tap_text("Activity & History"); capture("06-activity", "Activity & History")
