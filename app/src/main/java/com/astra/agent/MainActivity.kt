@@ -449,35 +449,31 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
         }
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra", modifier = Modifier.size(38.dp), contentScale = ContentScale.Crop)
-            Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Ad Astra", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).background(Color(0xFF20B77A), CircleShape))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Chat history stays on this device", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                }
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { /* bottom navigation remains the primary destination control */ }, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
             }
-            Icon(Icons.Default.MoreVert, contentDescription = "Conversation options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra", modifier = Modifier.size(32.dp), contentScale = ContentScale.Crop)
+            Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Ad Astra", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Your AI assistant", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            }
+            IconButton(onClick = { /* reserved for conversation options */ }) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Conversation options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Text(voiceSessionStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         if (!speechAvailable) Text("Speech recognition is unavailable on this device.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         screenContextNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (messages.isEmpty()) {
                 item {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 38.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(shape = CircleShape, color = Color(0xFF0B3474)) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF8EC5FF), modifier = Modifier.padding(18.dp).size(34.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = null, modifier = Modifier.size(28.dp), contentScale = ContentScale.Crop)
+                        Spacer(Modifier.width(8.dp))
+                        Surface(color = Color(0xFF102443), shape = RoundedCornerShape(topStart = 4.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 14.dp)) {
+                            Text("Hello! How can I help you today?", Modifier.widthIn(max = 250.dp).padding(horizontal = 12.dp, vertical = 10.dp), color = Color(0xFFF4F8FF), fontSize = 12.sp)
                         }
-                        Text("Start a conversation", color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Ask Ad Astra a question, describe a task, or use the screen-awareness button to add context. Review your message before sending.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -489,12 +485,48 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = speechAvailable, onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
-            IconButton(onClick = { val snapshot = AstraAccessibilityService.requestSnapshot(); input = (input + "\n\n[Screen context — review before sending]\n" + snapshot).trim(); screenContextNotice = "Snapshot added to message. Review it before sending; nothing was sent automatically." }) { Icon(Icons.Default.Visibility, contentDescription = "Read visible screen", tint = Electric) }
-            TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Astra…") }, maxLines = 4)
-            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
-            IconButton(enabled = input.isNotBlank() && !planBusy, onClick = { val value = input.trim(); input = ""; planBusy = true; planError = null; scope.launch { try { planJson = repo.proposeStructuredPlan(value) } catch (e: Exception) { planError = e.message ?: "Plan generation failed." } finally { planBusy = false } } }) { Icon(Icons.Default.Assignment, contentDescription = "Generate executable plan", tint = Electric) }
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF071A38), RoundedCornerShape(28.dp)).padding(horizontal = 4.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = {
+                val snapshot = AstraAccessibilityService.requestSnapshot()
+                input = (input + "\n\n[Screen context — review before sending]\n" + snapshot).trim()
+                screenContextNotice = "Screen context added. Review it before sending."
+            }) { Icon(Icons.Default.AttachFile, contentDescription = "Attach screen context", tint = Color(0xFFB7CBE8)) }
+            TextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Type a message…", color = Color(0xFF8FA7C8), fontSize = 12.sp) },
+                maxLines = 4,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = BrightElectric
+                )
+            )
+            IconButton(enabled = speechAvailable, onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = BrightElectric)
+            }
+            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) {
+                Icon(Icons.Default.Send, contentDescription = "Send", tint = BrightElectric)
+            }
+            IconButton(enabled = input.isNotBlank() && !planBusy, onClick = {
+                val value = input.trim()
+                input = ""
+                planBusy = true
+                planError = null
+                scope.launch {
+                    try { planJson = repo.proposeStructuredPlan(value) }
+                    catch (e: Exception) { planError = e.message ?: "Plan generation failed." }
+                    finally { planBusy = false }
+                }
+            }) { Icon(Icons.Default.Assignment, contentDescription = "Generate executable plan", tint = BrightElectric) }
         }
     }
     if (planBusy) AlertDialog(onDismissRequest = {}, title = { Text("Preparing plan") }, text = { Text("Ad Astra is creating and validating a structured plan…") }, confirmButton = {})
