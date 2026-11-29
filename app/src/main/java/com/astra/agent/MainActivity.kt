@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -216,7 +217,7 @@ fun HomeScreen(
             Image(
                 painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
                 contentDescription = "Ad Astra AI",
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(42.dp).clip(CircleShape),
                 contentScale = ContentScale.Crop
             )
             Spacer(Modifier.width(10.dp))
@@ -453,7 +454,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
             }
-            Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra", modifier = Modifier.size(32.dp), contentScale = ContentScale.Crop)
+            Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra", modifier = Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Ad Astra", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text("Your AI assistant", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
@@ -469,7 +470,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             if (messages.isEmpty()) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                        Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = null, modifier = Modifier.size(28.dp), contentScale = ContentScale.Crop)
+                        Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = null, modifier = Modifier.size(28.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                         Spacer(Modifier.width(8.dp))
                         Surface(color = Color(0xFF102443), shape = RoundedCornerShape(topStart = 4.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 14.dp)) {
                             Text("Hello! How can I help you today?", Modifier.widthIn(max = 250.dp).padding(horizontal = 12.dp, vertical = 10.dp), color = Color(0xFFF4F8FF), fontSize = 12.sp)
