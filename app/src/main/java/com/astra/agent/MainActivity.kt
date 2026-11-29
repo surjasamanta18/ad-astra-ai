@@ -160,7 +160,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                             openSettings = { tab = 3; secondaryPage = null },
                             openVoice = { secondaryPage = "listening" }
                         )
-                        1 -> MaterialTheme(colorScheme = darkColors) { ChatScreen(messages, repo, speak) }
+                        1 -> MaterialTheme(colorScheme = darkColors) { ChatScreen(messages, repo, speak) { tab = 0; secondaryPage = null } }
                         2 -> TaskScreen(tasks, repo)
                         else -> SettingsScreen(dark, { dark = it }) { secondaryPage = it }
                     }
@@ -394,7 +394,7 @@ fun ListeningScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit) {
+fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit, onBack: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var screenContextNotice by remember { mutableStateOf<String?>(null) }
     var speechError by remember { mutableStateOf<String?>(null) }
@@ -450,7 +450,7 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { /* bottom navigation remains the primary destination control */ }, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
             }
             Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra", modifier = Modifier.size(32.dp), contentScale = ContentScale.Crop)
@@ -884,10 +884,25 @@ fun WakeListeningControls() {
 @Composable
 
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (String) -> Unit) {
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val destinations = listOf(
+        Triple("Appearance", if (dark) "Dark Mode" else "Light / Dark Mode", Icons.Default.LightMode),
+        Triple("Activity & History", "View your past actions", Icons.Default.History),
+        Triple("Memory", "Manage saved information", Icons.Default.Bookmark),
+        Triple("Tools & Permissions", "Permissions and device tools", Icons.Default.Security),
+        Triple("AI Provider & API Key", "Configure your AI provider", Icons.Default.VpnKey),
+        Triple("About", "App info and version", Icons.Default.Info)
+    )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Settings", modifier = Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
+                Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, contentDescription = if (searchOpen) "Close search" else "Search settings", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (searchOpen) {
+            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search settings…") }, shape = RoundedCornerShape(12.dp))
         }
         Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -898,12 +913,17 @@ fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (Stri
                 }
             }
         }
-        SettingsDestination("Appearance", if (dark) "Dark Mode" else "Light / Dark Mode", Icons.Default.LightMode) { setDark(!dark) }
-        SettingsDestination("Activity & History", "View your past actions", Icons.Default.History) { openSection("activity") }
-        SettingsDestination("Memory", "Manage saved information", Icons.Default.Bookmark) { openSection("memory") }
-        SettingsDestination("Tools & Permissions", "Permissions and device tools", Icons.Default.Security) { openSection("tools") }
-        SettingsDestination("AI Provider & API Key", "Configure your AI provider", Icons.Default.VpnKey) { openSection("provider") }
-        SettingsDestination("About", "App info and version", Icons.Default.Info) { }
+        destinations.filter { it.first.contains(query, ignoreCase = true) || it.second.contains(query, ignoreCase = true) }.forEach { item ->
+            SettingsDestination(item.first, item.second, item.third) {
+                when (item.first) {
+                    "Appearance" -> setDark(!dark)
+                    "Activity & History" -> openSection("activity")
+                    "Memory" -> openSection("memory")
+                    "Tools & Permissions" -> openSection("tools")
+                    "AI Provider & API Key" -> openSection("provider")
+                }
+            }
+        }
     }
 }
 @Composable
