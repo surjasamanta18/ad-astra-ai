@@ -26,9 +26,8 @@ def tap_text(target, exact=False, timeout=12):
         for node in root.iter("node"):
             text = node.attrib.get("text", "")
             desc = node.attrib.get("content-desc", "")
-            clickable = node.attrib.get("clickable") == "true"
             match = (text == target or desc == target) if exact else (target in text or target in desc)
-            if clickable and match and node.attrib.get("bounds"):
+            if match and node.attrib.get("bounds"):
                 bounds = node.attrib["bounds"]
                 left_top, right_bottom = bounds[1:-1].split("][")
                 x1, y1 = map(int, left_top.split(","))
