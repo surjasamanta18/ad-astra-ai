@@ -101,7 +101,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
     var showSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(950); showSplash = false }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(2200); showSplash = false }
 
     val lightColors = lightColorScheme(
         primary = Electric, secondary = DeepElectric, background = AppBackground,
