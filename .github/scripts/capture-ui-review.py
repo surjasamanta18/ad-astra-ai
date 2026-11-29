@@ -38,6 +38,16 @@ def tap_text(target, exact=False, timeout=12):
         time.sleep(.35)
     raise RuntimeError("Could not find clickable UI text: " + target)
 
+def wait_for_text(expected, timeout=12):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = dump()
+        joined = " ".join(n.attrib.get("text", "") + " " + n.attrib.get("content-desc", "") for n in root.iter("node"))
+        if expected in joined:
+            return
+        time.sleep(.25)
+    raise RuntimeError("Timed out waiting for UI text: " + expected)
+
 def capture(name, expected):
     root = dump()
     texts = [n.attrib.get("text", "") + " " + n.attrib.get("content-desc", "") for n in root.iter("node")]
@@ -52,10 +62,10 @@ def capture(name, expected):
 
 adb("shell", "am", "force-stop", "com.astra.agent")
 adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
-time.sleep(.95)
+wait_for_text("AD ASTRA AI", timeout=12)
 with open(os.path.join(OUT, "01-splash.png"), "wb") as f:
     f.write(run(["adb", "exec-out", "screencap", "-p"], True))
-time.sleep(1.4)
+wait_for_text("Good Morning!", timeout=12)
 capture("02-home", "Good Morning!")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
 tap_text("Tasks", exact=True); capture("04-tasks", "Tasks")
@@ -69,5 +79,8 @@ tap_text("Back", exact=True)
 tap_text("AI Provider & API Key"); capture("09-provider", "AI Provider & API Key")
 tap_text("Back", exact=True)
 tap_text("Home", exact=True); time.sleep(.5)
-tap_text("Ready to help you"); capture("10-listening", "Voice session")
+adb("shell", "pm", "grant", "com.astra.agent", "android.permission.RECORD_AUDIO")
+tap_text("Ready to help you")
+tap_text("Start listening")
+capture("10-listening", "Listening")
 print("UI_REVIEW_COMPLETE screens=10")
