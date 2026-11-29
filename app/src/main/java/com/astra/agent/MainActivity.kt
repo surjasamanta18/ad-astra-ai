@@ -588,6 +588,12 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     val scope = rememberCoroutineScope()
     val taskInputFocus = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(showAddTask) {
+        if (showAddTask) {
+            taskInputFocus.requestFocus()
+            keyboardController?.show()
+        }
+    }
     val pendingCount = tasks.count { it.status != "completed" }
     val completedCount = tasks.size - pendingCount
     val visibleTasks = when (filter) {
@@ -598,11 +604,7 @@ fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Tasks", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            FilledIconButton(onClick = {
-                showAddTask = true
-                taskInputFocus.requestFocus()
-                keyboardController?.show()
-            }, shape = CircleShape, modifier = Modifier.size(42.dp)) {
+            FilledIconButton(onClick = { showAddTask = true }, shape = CircleShape, modifier = Modifier.size(42.dp)) {
                 Icon(Icons.Default.Add, contentDescription = "Add task")
             }
         }
