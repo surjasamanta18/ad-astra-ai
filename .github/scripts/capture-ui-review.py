@@ -84,11 +84,11 @@ def capture(name, expected):
 
 adb("shell", "am", "force-stop", "com.astra.agent")
 adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
-# Capture the branded splash after the activity has had a moment to render.
-# Do not gate the entire UI review on splash text being exposed by uiautomator.
-time.sleep(1.0)
-with open(os.path.join(OUT, "01-splash.png"), "wb") as f:
-    f.write(run(["adb", "exec-out", "screencap", "-p"], True))
+# Wait until Compose has replaced Android's system splash with our branded
+# splash screen. Capturing after a fixed one-second delay can save only the
+# launcher artwork and miss the title/tagline entirely on slower emulators.
+wait_for_text("YOUR AUTONOMOUS AI PHONE ASSISTANT", timeout=25)
+capture("01-splash", "YOUR AUTONOMOUS AI PHONE ASSISTANT")
 wait_for_text("Good Morning!", timeout=20)
 capture("02-home", "Good Morning!")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
