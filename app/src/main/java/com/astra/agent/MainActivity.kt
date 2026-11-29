@@ -549,54 +549,87 @@ fun ActivityScreen(sessions: List<ExecutionSessionEntity>, onBack: () -> Unit = 
     }
 }
 @Composable
-
 fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     var title by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
+    var showAddTask by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val taskInputFocus = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val pendingCount = tasks.count { it.status != "completed" }
     val completedCount = tasks.size - pendingCount
-    val visibleTasks = when (filter) { "Pending" -> tasks.filter { it.status != "completed" }; "Completed" -> tasks.filter { it.status == "completed" }; else -> tasks }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+    val visibleTasks = when (filter) {
+        "Pending" -> tasks.filter { it.status != "completed" }
+        "Completed" -> tasks.filter { it.status == "completed" }
+        else -> tasks
+    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Tasks", Modifier.weight(1f), fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            FilledIconButton(onClick = { taskInputFocus.requestFocus(); keyboardController?.show() }) { Icon(Icons.Default.Add, contentDescription = "Add task") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("All", "Pending", "Completed").forEach { item ->
-                FilterChip(selected = filter == item, onClick = { filter = item }, label = {
-                    Text(when (item) { "All" -> "All (${tasks.size})"; "Pending" -> "Pending ($pendingCount)"; else -> "Completed ($completedCount)" })
-                })
+            Text("Tasks", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            FilledIconButton(onClick = {
+                showAddTask = true
+                taskInputFocus.requestFocus()
+                keyboardController?.show()
+            }, shape = CircleShape, modifier = Modifier.size(42.dp)) {
+                Icon(Icons.Default.Add, contentDescription = "Add task")
             }
         }
-        Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth().focusRequester(taskInputFocus), placeholder = { Text("What needs to get done?") }, shape = RoundedCornerShape(13.dp), singleLine = true)
-                Button(onClick = { if (title.isNotBlank()) { val value = title.trim(); title = ""; scope.launch { repo.addTask(value) } } }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(7.dp)); Text("Add task")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("All", "Pending", "Completed").forEach { item ->
+                FilterChip(selected = filter == item, onClick = { filter = item }, label = {
+                    Text(when (item) {
+                        "All" -> "All (${tasks.size})"
+                        "Pending" -> "Pending ($pendingCount)"
+                        else -> "Completed ($completedCount)"
+                    }, fontSize = 11.sp)
+                }, shape = RoundedCornerShape(22.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric, selectedLabelColor = Color.White))
+            }
+        }
+        if (showAddTask) {
+            Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth().focusRequester(taskInputFocus), placeholder = { Text("What needs to get done?") }, shape = RoundedCornerShape(12.dp), singleLine = true)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showAddTask = false; title = "" }, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                        Button(onClick = {
+                            if (title.isNotBlank()) {
+                                val value = title.trim()
+                                title = ""
+                                showAddTask = false
+                                scope.launch { repo.addTask(value) }
+                            }
+                        }, enabled = title.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Add task") }
+                    }
                 }
             }
         }
-        if (visibleTasks.isEmpty()) EmptyState(Icons.Default.CheckCircle, if (tasks.isEmpty()) "You're all caught up." else "No $filter tasks", if (tasks.isEmpty()) "Tasks you add or approve will appear here." else "Try another filter to see your tasks.")
-        else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            items(visibleTasks, key = { it.id }) { task ->
-                Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 11.dp, end = 5.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (task.status == "completed") Icon(Icons.Default.CheckCircle, contentDescription = "Completed", tint = Color(0xFF159B69), modifier = Modifier.size(27.dp))
-                        else Checkbox(checked = false, onCheckedChange = { scope.launch { repo.setTaskCompleted(task.id, true) } })
-                        Column(Modifier.weight(1f).padding(horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(task.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text(if (task.status == "completed") "Completed" else "Pending", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (visibleTasks.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState(Icons.Default.CheckCircle, if (tasks.isEmpty()) "You're all caught up." else "No $filter tasks", if (tasks.isEmpty()) "Tasks you add or approve will appear here." else "Try another filter to see your tasks.")
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(visibleTasks, key = { it.id }) { task ->
+                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (task.status == "completed") {
+                                Icon(Icons.Default.CheckCircle, contentDescription = "Completed", tint = Color(0xFF159B69), modifier = Modifier.size(27.dp))
+                            } else {
+                                Checkbox(checked = false, onCheckedChange = { scope.launch { repo.setTaskCompleted(task.id, true) } })
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(task.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                                Text(if (task.status == "completed") "Completed" else "Pending", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
         }
     }
 }
+
 @Composable
 private fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
