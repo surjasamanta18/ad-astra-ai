@@ -81,6 +81,7 @@ tap_text("Back", exact=True)
 tap_text("Home", exact=True); time.sleep(.5)
 adb("shell", "pm", "grant", "com.astra.agent", "android.permission.RECORD_AUDIO")
 tap_text("Ready to help you")
-tap_text("Start listening")
-capture("10-listening", "Listening")
+# Capture the Listening destination in its safe, microphone-off state.
+# The test must never start a live microphone session automatically.
+capture("10-listening", "Voice session is off")
 print("UI_REVIEW_COMPLETE screens=10")
