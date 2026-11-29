@@ -19,13 +19,22 @@ def dump():
     last_output = ""
     for attempt in range(8):
         last_output = adb("shell", "uiautomator", "dump", "/sdcard/astra-window.xml")
-        raw = run(["adb", "shell", "cat", "/sdcard/astra-window.xml"])
-        xml_start = raw.find("<?xml")
-        if xml_start >= 0:
-            try:
-                return ET.fromstring(raw[xml_start:])
-            except ET.ParseError:
-                pass
+        local_xml = os.path.join("/tmp", "astra-window.xml")
+        pulled = subprocess.run(
+            ["adb", "pull", "/sdcard/astra-window.xml", local_xml],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+        if pulled.returncode == 0 and os.path.exists(local_xml):
+            with open(local_xml, "rb") as xml_file:
+                raw = xml_file.read()
+            xml_start = raw.find(b"<?xml")
+            if xml_start >= 0:
+                try:
+                    return ET.fromstring(raw[xml_start:])
+                except ET.ParseError:
+                    pass
+        else:
+            raw = pulled.stdout.encode("utf-8", "replace")
         time.sleep(0.5)
     raise RuntimeError(
         "Could not read a valid UI hierarchy after retries. "
