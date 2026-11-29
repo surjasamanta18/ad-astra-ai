@@ -766,7 +766,7 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
                     Text("Grant only the permissions needed for the features you use.", color = Color(0xFF405B80), fontSize = 10.sp)
                 }
                 Surface(color = Color(0xFFD4F4E7), shape = RoundedCornerShape(20.dp)) {
-                    Text(if (micGranted || accessibilityEnabled) "IN USE" else "REVIEW", Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = Color(0xFF087B50), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(if (micGranted && accessibilityEnabled) "READY" else "REVIEW", Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = Color(0xFF087B50), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -784,7 +784,7 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
                 OutlinedButton(onClick = {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)))
                 }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
-                    Text(if (micGranted) "Open voice assistant" else "Microphone permission is not granted", fontSize = 10.sp)
+                    Text("Manage Microphone permission", fontSize = 10.sp)
                 }
                 Divider(color = MaterialTheme.colorScheme.surfaceVariant)
                 Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
