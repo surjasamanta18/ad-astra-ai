@@ -738,9 +738,16 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     var pending by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    var showScreenActions by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+    val accessibilityEnabled = runCatching {
+        val serviceName = context.packageName + "/" + AstraAccessibilityService::class.java.name
+        android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')?.any { it.equals(serviceName, ignoreCase = true) } == true
+    }.getOrDefault(false)
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Column(Modifier.weight(1f)) {
@@ -750,68 +757,91 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
             Icon(Icons.Default.Info, contentDescription = "Information", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Security, tint = DeepElectric, modifier = Modifier.size(27.dp), contentDescription = null)
-                    Column(Modifier.padding(start = 10.dp)) {
-                        Text("Permission Overview", color = Deep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Grant only the access needed for features you use.", color = Color(0xFF405B80), fontSize = 10.sp)
-                    }
+            Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFBBD6FF)) {
+                    Icon(Icons.Default.Security, tint = DeepElectric, modifier = Modifier.padding(9.dp).size(25.dp), contentDescription = null)
                 }
-                Text("Android controls these permissions. You can review or revoke access in system settings.", color = Color(0xFF405B80), fontSize = 10.sp)
+                Column(Modifier.weight(1f).padding(start = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Permission Overview", color = Deep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Grant only the permissions needed for the features you use.", color = Color(0xFF405B80), fontSize = 10.sp)
+                }
+                Surface(color = Color(0xFFD4F4E7), shape = RoundedCornerShape(20.dp)) {
+                    Text(if (micGranted || accessibilityEnabled) "IN USE" else "REVIEW", Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = Color(0xFF087B50), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
+
         Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Mic, tint = Electric, contentDescription = null)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("Microphone", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Voice commands and wake-word session", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Mic, tint = Electric, modifier = Modifier.size(22.dp), contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Microphone", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Voice commands and wake-word session", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(if (micGranted) "Granted" else "Not granted", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (micGranted) Color(0xFF159B69) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (micGranted) "Granted" else "Not granted", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (micGranted) Color(0xFF159B69) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                WakeListeningControls()
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)))
+                }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text(if (micGranted) "Open voice assistant" else "Microphone permission is not granted", fontSize = 10.sp)
+                }
                 Divider(color = MaterialTheme.colorScheme.surfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.AccessibilityNew, tint = Electric, contentDescription = null)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("Accessibility & Screen Awareness", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Supported screen observation and approved actions", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AccessibilityNew, tint = Electric, modifier = Modifier.size(22.dp), contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Accessibility & Screen Awareness", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Read supported on-screen content and approved actions", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Text(if (accessibilityEnabled) "Granted" else "Off", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (accessibilityEnabled) Color(0xFF159B69) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Manage Accessibility permission") }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text("Manage Accessibility permission", fontSize = 10.sp)
+                }
                 Divider(color = MaterialTheme.colorScheme.surfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Notifications, tint = Electric, contentDescription = null)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Notifications, tint = Electric, modifier = Modifier.size(22.dp), contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Notifications", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Voice-session status and app notifications", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Voice-session status and app notifications", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }, modifier = Modifier.fillMaxWidth()) { Text("Manage notification permission") }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text("Manage notification permission", fontSize = 10.sp)
+                }
                 Divider(color = MaterialTheme.colorScheme.surfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.BatteryChargingFull, tint = Electric, contentDescription = null)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("Background operation", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Android may limit background microphone activity.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.BatteryChargingFull, tint = Electric, modifier = Modifier.size(22.dp), contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Background Operation", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Review battery and background restrictions", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))) }, modifier = Modifier.fillMaxWidth()) { Text("Open app settings") }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))) }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text("Open app settings", fontSize = 10.sp)
+                }
             }
         }
-        Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("CONFIRM A VISIBLE SCREEN ACTION", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.primary)
-                Text("Actions are limited and require your confirmation each time. Review the visible screen before confirming.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
-                Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !busy, onClick = { pending = "scroll-forward" }, modifier = Modifier.weight(1f)) { Text("Scroll down") }
-                    OutlinedButton(enabled = !busy, onClick = { pending = "scroll-back" }, modifier = Modifier.weight(1f)) { Text("Scroll up") }
+
+        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Screen Actions", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Optional actions require confirmation every time.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { showScreenActions = !showScreenActions }) { Text(if (showScreenActions) "Hide" else "Manage") }
                 }
-                result?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
+                if (showScreenActions) {
+                    Text("Review the visible screen yourself before confirming an action.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = !busy, onClick = { pending = "scroll-forward" }, modifier = Modifier.weight(1f)) { Text("Scroll down") }
+                        OutlinedButton(enabled = !busy, onClick = { pending = "scroll-back" }, modifier = Modifier.weight(1f)) { Text("Scroll up") }
+                    }
+                    result?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
+                }
             }
         }
     }
@@ -827,6 +857,8 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
             dismissButton = { TextButton(enabled = !busy, onClick = { pending = null }) { Text("Cancel") } })
     }
 }
+
+
 @Composable
 fun WakeListeningControls() {
     val context = androidx.compose.ui.platform.LocalContext.current
