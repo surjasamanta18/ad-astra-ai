@@ -86,11 +86,11 @@ def capture(name, expected=None):
 
 adb("shell", "am", "force-stop", "com.astra.agent")
 adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
-# Splash UI is transient and Android's system splash can mask Compose labels
-# from uiautomator. Capture the visual state at a fixed point, then verify the
-# actual interactive screen by its accessible Home label.
-time.sleep(1.8)
-capture("01-splash")
+# Wait for the branded Compose splash's unique subtitle. A fixed sleep is
+# unreliable because emulator launch time varies; this verifies the actual
+# splash composable is visible before saving its screenshot.
+wait_for_text("YOUR AUTONOMOUS AI PHONE ASSISTANT", timeout=20)
+capture("01-splash", "YOUR AUTONOMOUS AI PHONE ASSISTANT")
 wait_for_text("Good Morning!", timeout=20)
 capture("02-home", "Good Morning!")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
