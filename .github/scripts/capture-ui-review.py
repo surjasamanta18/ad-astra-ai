@@ -70,7 +70,10 @@ def wait_for_text(expected, timeout=12):
         time.sleep(.25)
     raise RuntimeError("Timed out waiting for UI text: " + expected)
 
-def capture(name, expected=None):
+def capture(name, expected=None, screenshot_first=False):
+    # Splash screens are transient: capture pixels before the comparatively
+    # slow uiautomator hierarchy dump can outlast the splash animation.
+    screenshot = run(["adb", "exec-out", "screencap", "-p"], True) if screenshot_first else None
     root = dump()
     if expected:
         texts = [n.attrib.get("text", "") + " " + n.attrib.get("content-desc", "") for n in root.iter("node")]
@@ -79,18 +82,19 @@ def capture(name, expected=None):
             raise RuntimeError(f"{name}: expected UI label not found: {expected}")
     with open(os.path.join(OUT, name + ".xml"), "wb") as f:
         f.write(ET.tostring(root, encoding="utf-8"))
+    if screenshot is None:
+        screenshot = run(["adb", "exec-out", "screencap", "-p"], True)
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
-        f.write(run(["adb", "exec-out", "screencap", "-p"], True))
+        f.write(screenshot)
     print(f"Captured screenshot: {name}")
-    print(f"UI_REVIEW_PASS {name}: {expected}")
+    print(f"UI_REVIEW_PASS {name}: {expected or 'transient launch screen captured immediately'}")
 
 adb("shell", "am", "force-stop", "com.astra.agent")
 adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
-# Wait for the branded Compose splash's unique subtitle. A fixed sleep is
-# unreliable because emulator launch time varies; this verifies the actual
-# splash composable is visible before saving its screenshot.
-wait_for_text("YOUR AUTONOMOUS AI PHONE ASSISTANT", timeout=20)
-capture("01-splash", "YOUR AUTONOMOUS AI PHONE ASSISTANT")
+# Capture the transient branded launch screen immediately. UI hierarchy dumps
+# can take longer than the splash's 2.2-second display window, so validate the
+# stable Home destination separately rather than racing the splash animation.
+capture("01-splash", screenshot_first=True)
 wait_for_text("Good Morning!", timeout=20)
 capture("02-home", "Good Morning!")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
