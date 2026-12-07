@@ -16,6 +16,9 @@ import com.astra.agent.voice.AstraListeningService
 import com.astra.agent.voice.ListeningSessionStatus
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +32,11 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +102,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
     val sessions by repo.executionSessions.collectAsStateWithLifecycle(initialValue = emptyList())
     var showSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(950); showSplash = false }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(2200); showSplash = false }
 
     val lightColors = lightColorScheme(
         primary = Electric, secondary = DeepElectric, background = AppBackground,
@@ -142,7 +149,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
                 when (secondaryPage) {
-                    "activity" -> ActivityScreen(sessions) { secondaryPage = null }
+                    "activity" -> MaterialTheme(colorScheme = darkColors) { ActivityScreen(sessions) { secondaryPage = null } }
                     "memory" -> MemoryScreen(memories, repo) { secondaryPage = null }
                     "tools" -> ToolsSettingsScreen(repo) { secondaryPage = null }
                     "provider" -> ProviderSettingsScreen { secondaryPage = null }
@@ -154,7 +161,7 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                             openSettings = { tab = 3; secondaryPage = null },
                             openVoice = { secondaryPage = "listening" }
                         )
-                        1 -> ChatScreen(messages, repo, speak)
+                        1 -> MaterialTheme(colorScheme = darkColors) { ChatScreen(messages, repo, speak) { tab = 0; secondaryPage = null } }
                         2 -> TaskScreen(tasks, repo)
                         else -> SettingsScreen(dark, { dark = it }) { secondaryPage = it }
                     }
@@ -176,24 +183,25 @@ fun BrandedSplashScreen() {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                Modifier.size(116.dp).background(
-                    Brush.radialGradient(listOf(Color(0xFF1B78FF), Color(0xFF0B2F6C), Color(0xFF071A38))),
-                    CircleShape
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("A", color = Color.White, fontSize = 68.sp, fontWeight = FontWeight.Light)
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF9FCBFF), modifier = Modifier.size(22.dp).offset(x = 34.dp, y = (-34).dp))
-            }
+            Image(
+                painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
+                contentDescription = "Official Ad Astra AI app icon",
+                modifier = Modifier.size(210.dp),
+                contentScale = ContentScale.Fit
+            )
             Text("AD ASTRA AI", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-            Text("YOUR PERSONAL AI WORKSPACE", color = Color(0xFFAFC8F5), fontSize = 9.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp)
+            Text("YOUR AUTONOMOUS AI PHONE ASSISTANT", color = Color(0xFFAFC8F5), fontSize = 8.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.3.sp)
         }
-        Text(
-            "THINK  ·  PLAN  ·  CREATE",
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
-            color = Color(0xFF7897C4), fontSize = 9.sp, letterSpacing = 2.sp
-        )
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 38.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("“Hey Ad Astra”", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Box(Modifier.width(112.dp).height(3.dp).background(Color(0xFF173A70), RoundedCornerShape(4.dp))) {
+                Box(Modifier.fillMaxWidth(0.62f).fillMaxHeight().background(BrightElectric, RoundedCornerShape(4.dp)))
+            }
+        }
     }
 }
 
@@ -204,81 +212,61 @@ fun HomeScreen(
     openSettings: () -> Unit,
     openVoice: () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.background).padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("AD ASTRA AI", color = Electric, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.2.sp, fontSize = 14.sp)
-                Text("Your personal workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            }
-            Spacer(Modifier.weight(1f))
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(7.dp).background(Electric, CircleShape))
-                    Text("LOCAL", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+            Image(
+                painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
+                contentDescription = "Ad Astra AI",
+                modifier = Modifier.size(42.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Ad Astra AI", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).background(Color(0xFF159B69), CircleShape)); Spacer(Modifier.width(5.dp))
+                    Text("Ready", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            IconButton(onClick = openSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Deep)
-        ) {
-            Box(
-                Modifier.fillMaxWidth().background(
-                    Brush.linearGradient(listOf(Color(0xFF003BCE), Color(0xFF071A38), Color(0xFF020817)))
-                ).padding(22.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("YOUR AI. YOUR CONTROL.", color = Color(0xFF9FC5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-                    Text("Make room for\nbigger ideas.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold)
-                    Text("Think, plan and get things done with Ad Astra.", color = Color(0xFFD2E1F5), fontSize = 13.sp, lineHeight = 19.sp)
-                    Button(
-                        onClick = chat,
-                        shape = RoundedCornerShape(9.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2F80ED), contentColor = Color.White)
-                    ) {
-                        Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Start a conversation")
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Good Morning!", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("I'm Ad Astra, your AI assistant.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(174.dp).background(Color(0xFFE6F1FF), CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(142.dp).background(Color(0xFFD2E7FF), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(112.dp).background(Brush.radialGradient(listOf(BrightElectric, DeepElectric)), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Mic, contentDescription = "Tap to speak", tint = Color.White, modifier = Modifier.size(48.dp))
                     }
                 }
             }
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("QUICK ACCESS", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Quick("Tasks", "Your priorities", Icons.Default.Checklist, tasks, Modifier.weight(1f))
-                Quick("Settings", "Assistant setup", Icons.Default.Settings, openSettings, Modifier.weight(1f))
-            }
-            OutlinedButton(onClick = openVoice, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
-                Icon(Icons.Default.Mic, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Open voice listening")
-            }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Tap to speak", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text("Say \"Hey Ad Astra\"", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.Shield, contentDescription = null, tint = Electric, modifier = Modifier.size(21.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("You stay in control", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
-                    Text("Phone actions require your permission and confirmation.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Card(onClick = openVoice, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFDCEBFF))) {
+            Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.GraphicEq, tint = Electric, modifier = Modifier.size(27.dp), contentDescription = null)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Ready to help you...", color = Deep, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tap to start a voice session.", color = Color(0xFF405B80), fontSize = 11.sp)
                 }
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = tasks, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE4EEFF), contentColor = Deep)) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Tasks")
+            }
+            Button(onClick = openSettings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE4EEFF), contentColor = Deep)) {
+                Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Settings")
+            }
+        }
     }
-}
-
-@Composable
+}@Composable
 fun Quick(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, go: () -> Unit, modifier: Modifier) {
     Card(
         onClick = go,
@@ -303,8 +291,8 @@ fun Quick(title: String, subtitle: String, icon: androidx.compose.ui.graphics.ve
 @Composable
 fun ScreenHeader(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text("AD ASTRA  /  WORKSPACE", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-        Text(title, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text("AD ASTRA AI", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+        Text(title, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Text(subtitle, fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -334,7 +322,7 @@ fun ListeningScreen(onBack: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
-            Text("VOICE SESSION", color = Color(0xFFAFC8F5), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Text("Ad Astra", color = Color(0xFFAFC8F5), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
             Text("AD ASTRA", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         }
@@ -407,7 +395,7 @@ fun ListeningScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit) {
+fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (String) -> Unit, onBack: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var screenContextNotice by remember { mutableStateOf<String?>(null) }
     var speechError by remember { mutableStateOf<String?>(null) }
@@ -461,14 +449,34 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             speechError = "Microphone permission was denied."
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
-        ScreenHeader("Conversation", "Your chat history stays stored on this device.")
-        Spacer(Modifier.height(8.dp))
-        Text(voiceSessionStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        if (!speechAvailable) Text("Speech recognition is unavailable on this device.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
+            }
+            Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra", modifier = Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Ad Astra", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Your AI assistant", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            }
+            IconButton(onClick = { /* reserved for conversation options */ }) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Conversation options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         speechError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         screenContextNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (messages.isEmpty()) {
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = null, modifier = Modifier.size(28.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                        Spacer(Modifier.width(8.dp))
+                        Surface(color = Color(0xFF102443), shape = RoundedCornerShape(topStart = 4.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 14.dp)) {
+                            Text("Hello! How can I help you today?", Modifier.widthIn(max = 250.dp).padding(horizontal = 12.dp, vertical = 10.dp), color = Color(0xFFF4F8FF), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
             items(messages) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start) {
                     Surface(color = if (message.isUser) Electric else MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(11.dp)) {
@@ -477,12 +485,48 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = speechAvailable, onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Electric) }
-            IconButton(onClick = { val snapshot = AstraAccessibilityService.requestSnapshot(); input = (input + "\n\n[Screen context — review before sending]\n" + snapshot).trim(); screenContextNotice = "Snapshot added to message. Review it before sending; nothing was sent automatically." }) { Icon(Icons.Default.Visibility, contentDescription = "Read visible screen", tint = Electric) }
-            TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Astra…") }, maxLines = 4)
-            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Electric) }
-            IconButton(enabled = input.isNotBlank() && !planBusy, onClick = { val value = input.trim(); input = ""; planBusy = true; planError = null; scope.launch { try { planJson = repo.proposeStructuredPlan(value) } catch (e: Exception) { planError = e.message ?: "Plan generation failed." } finally { planBusy = false } } }) { Icon(Icons.Default.Assignment, contentDescription = "Generate executable plan", tint = Electric) }
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF071A38), RoundedCornerShape(28.dp)).padding(horizontal = 4.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = {
+                val snapshot = AstraAccessibilityService.requestSnapshot()
+                input = (input + "\n\n[Screen context — review before sending]\n" + snapshot).trim()
+                screenContextNotice = "Screen context added. Review it before sending."
+            }) { Icon(Icons.Default.AttachFile, contentDescription = "Attach screen context", tint = Color(0xFFB7CBE8)) }
+            TextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Type a message…", color = Color(0xFF8FA7C8), fontSize = 12.sp) },
+                maxLines = 4,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = BrightElectric
+                )
+            )
+            IconButton(enabled = speechAvailable, onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = BrightElectric)
+            }
+            IconButton(onClick = { if (input.isNotBlank()) { val value = input.trim(); input = ""; scope.launch { speak(repo.send(value)) } } }) {
+                Icon(Icons.Default.Send, contentDescription = "Send", tint = BrightElectric)
+            }
+            IconButton(enabled = input.isNotBlank() && !planBusy, onClick = {
+                val value = input.trim()
+                input = ""
+                planBusy = true
+                planError = null
+                scope.launch {
+                    try { planJson = repo.proposeStructuredPlan(value) }
+                    catch (e: Exception) { planError = e.message ?: "Plan generation failed." }
+                    finally { planBusy = false }
+                }
+            }) { Icon(Icons.Default.Assignment, contentDescription = "Generate executable plan", tint = BrightElectric) }
         }
     }
     if (planBusy) AlertDialog(onDismissRequest = {}, title = { Text("Preparing plan") }, text = { Text("Ad Astra is creating and validating a structured plan…") }, confirmButton = {})
@@ -499,71 +543,119 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
 }
 
 
+
 @Composable
 fun ActivityScreen(sessions: List<ExecutionSessionEntity>, onBack: () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        ScreenHeader("Activity & History", "A transparent record of assistant activity.")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("RECENT SESSIONS", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            Spacer(Modifier.weight(1f)); Text("${sessions.size} records", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 17.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface) }
+            Column(Modifier.weight(1f)) {
+                Text("Activity & History", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("A transparent record of assistant activity", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("RECENT ACTIVITY", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.weight(1f))
+            Text("${sessions.size} records", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No activity yet", "Your completed and interrupted sessions will appear here.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
             items(sessions, key = { it.sessionId }) { session ->
-                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                                Icon(if (session.status == "interrupted") Icons.Default.WarningAmber else Icons.Default.History, contentDescription = null, tint = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric, modifier = Modifier.padding(8.dp).size(18.dp))
-                            }
-                            Text(session.summary, Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text(session.status.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Electric)
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Icon(if (session.status == "interrupted") Icons.Default.WarningAmber else Icons.Default.History, contentDescription = null, tint = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Color(0xFF38BDF8), modifier = Modifier.padding(10.dp).size(20.dp))
                         }
-                        Text("Updated ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        session.failureDetail?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                        Column(Modifier.weight(1f).padding(start = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(session.summary, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                            Text("Updated ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt))}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            session.failureDetail?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                        }
+                        Text(session.status.uppercase(), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (session.status == "interrupted") MaterialTheme.colorScheme.error else Color(0xFF38BDF8))
                     }
                 }
             }
         }
     }
 }
-
 @Composable
 fun TaskScreen(tasks: List<TaskEntity>, repo: AstraRepository) {
     var title by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("All") }
+    var showAddTask by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ScreenHeader("Tasks", "Your plans, organised in one place.")
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("CREATE A TASK", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("What needs to get done?") }, shape = RoundedCornerShape(13.dp), singleLine = true)
-                Button(onClick = { if (title.isNotBlank()) { val value = title.trim(); title = ""; scope.launch { repo.addTask(value) } } }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Add task")
+    val taskInputFocus = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(showAddTask) {
+        if (showAddTask) {
+            taskInputFocus.requestFocus()
+            keyboardController?.show()
+        }
+    }
+    val pendingCount = tasks.count { it.status != "completed" }
+    val completedCount = tasks.size - pendingCount
+    val visibleTasks = when (filter) {
+        "Pending" -> tasks.filter { it.status != "completed" }
+        "Completed" -> tasks.filter { it.status == "completed" }
+        else -> tasks
+    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Tasks", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            FilledIconButton(onClick = { showAddTask = true }, shape = CircleShape, modifier = Modifier.size(42.dp)) {
+                Icon(Icons.Default.Add, contentDescription = "Add task")
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("All", "Pending", "Completed").forEach { item ->
+                FilterChip(selected = filter == item, onClick = { filter = item }, label = {
+                    Text(when (item) {
+                        "All" -> "All (${tasks.size})"
+                        "Pending" -> "Pending ($pendingCount)"
+                        else -> "Completed ($completedCount)"
+                    }, fontSize = 11.sp)
+                }, shape = RoundedCornerShape(22.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric, selectedLabelColor = Color.White))
+            }
+        }
+        if (showAddTask) {
+            Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth().focusRequester(taskInputFocus), placeholder = { Text("What needs to get done?") }, shape = RoundedCornerShape(12.dp), singleLine = true)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showAddTask = false; title = "" }, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                        Button(onClick = {
+                            if (title.isNotBlank()) {
+                                val value = title.trim()
+                                title = ""
+                                showAddTask = false
+                                scope.launch { repo.addTask(value) }
+                            }
+                        }, enabled = title.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Add task") }
+                    }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("YOUR TASKS", fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.weight(1f))
-            Text("${tasks.size} total", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (tasks.isEmpty()) {
-            EmptyState(Icons.Default.CheckCircle, "Nothing on your list", "Tasks you add or approve will appear here.")
+        if (visibleTasks.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState(Icons.Default.CheckCircle, if (tasks.isEmpty()) "You're all caught up." else "No $filter tasks", if (tasks.isEmpty()) "Tasks you add or approve will appear here." else "Try another filter to see your tasks.")
+            }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-                items(tasks, key = { it.id }) { task ->
-                    Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = task.status == "completed",
-                                onCheckedChange = { checked -> scope.launch { repo.setTaskCompleted(task.id, checked) } }
-                            )
-                            Column(Modifier.weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(task.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                Text(task.status.replaceFirstChar { it.uppercase() }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(visibleTasks, key = { it.id }) { task ->
+                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (task.status == "completed") {
+                                Icon(Icons.Default.CheckCircle, contentDescription = "Completed", tint = Color(0xFF159B69), modifier = Modifier.size(27.dp))
+                            } else {
+                                Checkbox(checked = false, onCheckedChange = { scope.launch { repo.setTaskCompleted(task.id, true) } })
                             }
-                            IconButton(onClick = { scope.launch { repo.deleteTask(task.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Column(Modifier.weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(task.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                                Text(if (task.status == "completed") "Completed" else "Pending", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -586,14 +678,36 @@ private fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
 }
 
 @Composable
+
 fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: () -> Unit = {}) {
     var text by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        ScreenHeader("Memory", "Keep useful details close to your assistant.")
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("SAVE A MEMORY", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Memory", Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Icon(Icons.Default.Info, contentDescription = "Memory information", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Storage, tint = DeepElectric, modifier = Modifier.size(28.dp), contentDescription = null)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Memory Status", color = Deep, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Your saved information is stored on this device.", color = Color(0xFF405B80), fontSize = 11.sp)
+                    }
+                    Surface(color = Color(0xFFD4F4E7), shape = RoundedCornerShape(20.dp)) {
+                        Text("ACTIVE", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = Color(0xFF087B50), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text("${memories.size} saved memories", color = Deep, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Saved locally on this device", color = Color(0xFF405B80), fontSize = 10.sp)
+            }
+        }
+        Text("ADD A MEMORY", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Write something worth remembering…") }, shape = RoundedCornerShape(13.dp), minLines = 2)
                 Button(onClick = { if (text.isNotBlank()) { val value = text.trim(); text = ""; scope.launch { repo.saveMemory(value) } } }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Default.BookmarkAdd, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Save memory")
@@ -601,18 +715,16 @@ fun MemoryScreen(memories: List<MemoryEntity>, repo: AstraRepository, onBack: ()
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("SAVED MEMORIES", fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, fontSize = 11.sp)
+            Text("SAVED MEMORIES", fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.weight(1f)); Text("${memories.size} saved", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (memories.isEmpty()) EmptyState(Icons.Default.Bookmarks, "Your memory is clear", "Save notes here to keep them available in Ad Astra.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            items(memories, key = { it.id }) { memory ->
-                Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 5.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Bookmark, tint = Electric, contentDescription = null)
-                        Text(memory.content, Modifier.weight(1f).padding(horizontal = 11.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
-                        IconButton(onClick = { scope.launch { repo.deleteMemory(memory.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete memory", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
+        else memories.forEach { memory ->
+            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(start = 13.dp, end = 4.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Bookmark, tint = Electric, contentDescription = null)
+                    Text(memory.content, Modifier.weight(1f).padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                    IconButton(onClick = { scope.launch { repo.deleteMemory(memory.id) } }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete memory", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
@@ -626,20 +738,112 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     var pending by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    var showScreenActions by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Tools & Permissions", "Manage the capabilities Astra can request.")
-        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
-        Text("Actions are limited and require your confirmation each time. Review the visible screen before confirming.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        WakeListeningControls()
-        Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }
-        OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
-        Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy, onClick = { pending = "scroll-forward" }) { Text("Scroll down") }
-            OutlinedButton(enabled = !busy, onClick = { pending = "scroll-back" }) { Text("Scroll up") }
+    val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val accessibilityEnabled = runCatching {
+        val serviceName = context.packageName + "/" + AstraAccessibilityService::class.java.name
+        android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')?.any { it.equals(serviceName, ignoreCase = true) } == true
+    }.getOrDefault(false)
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Column(Modifier.weight(1f)) {
+                Text("Tools & Permissions", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Manage device access for Ad Astra", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.Info, contentDescription = "Information", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        result?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
+            Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFBBD6FF)) {
+                    Icon(Icons.Default.Security, tint = DeepElectric, modifier = Modifier.padding(9.dp).size(25.dp), contentDescription = null)
+                }
+                Column(Modifier.weight(1f).padding(start = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Permission Overview", color = Deep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Grant only the permissions needed for the features you use.", color = Color(0xFF405B80), fontSize = 10.sp)
+                }
+                Surface(color = Color(0xFFD4F4E7), shape = RoundedCornerShape(20.dp)) {
+                    Text(if (micGranted && accessibilityEnabled) "READY" else "REVIEW", Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = Color(0xFF087B50), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Mic, tint = Electric, modifier = Modifier.size(22.dp), contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Microphone", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Voice commands and wake-word session", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (micGranted) "Granted" else "Not granted", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (micGranted) Color(0xFF159B69) else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)))
+                }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text("Manage Microphone permission", fontSize = 10.sp)
+                }
+                Divider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AccessibilityNew, tint = Electric, modifier = Modifier.size(22.dp), contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Accessibility & Screen Awareness", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Read supported on-screen content and approved actions", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (accessibilityEnabled) "Granted" else "Off", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (accessibilityEnabled) Color(0xFF159B69) else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text("Manage Accessibility permission", fontSize = 10.sp)
+                }
+                Divider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Notifications, tint = Electric, modifier = Modifier.size(22.dp), contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Notifications", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Voice-session status and app notifications", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text("Manage notification permission", fontSize = 10.sp)
+                }
+                Divider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.BatteryChargingFull, tint = Electric, modifier = Modifier.size(22.dp), contentDescription = null)
+                    Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Background Operation", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Review battery and background restrictions", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))) }, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text("Open app settings", fontSize = 10.sp)
+                }
+            }
+        }
+
+        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Screen Actions", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Optional actions require confirmation every time.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { showScreenActions = !showScreenActions }) { Text(if (showScreenActions) "Hide" else "Manage") }
+                }
+                if (showScreenActions) {
+                    Text("Review the visible screen yourself before confirming an action.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    OutlinedTextField(value = label, onValueChange = { label = it.take(120) }, label = { Text("Exact visible label to click") }, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = label.isNotBlank() && !busy, onClick = { pending = "click" }, modifier = Modifier.fillMaxWidth()) { Text("Request click") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = !busy, onClick = { pending = "scroll-forward" }, modifier = Modifier.weight(1f)) { Text("Scroll down") }
+                        OutlinedButton(enabled = !busy, onClick = { pending = "scroll-back" }, modifier = Modifier.weight(1f)) { Text("Scroll up") }
+                    }
+                    result?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
+                }
+            }
+        }
     }
     pending?.let { action ->
         AlertDialog(onDismissRequest = { if (!busy) pending = null }, title = { Text("Confirm Android action") },
@@ -653,6 +857,7 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
             dismissButton = { TextButton(enabled = !busy, onClick = { pending = null }) { Text("Cancel") } })
     }
 }
+
 
 @Composable
 fun WakeListeningControls() {
@@ -711,36 +916,50 @@ fun WakeListeningControls() {
 }
 
 @Composable
+
 fun SettingsScreen(dark: Boolean, setDark: (Boolean) -> Unit, openSection: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        ScreenHeader("Settings", "Make Ad Astra work the way you want.")
-        Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                    Icon(Icons.Default.DarkMode, contentDescription = null, tint = Electric, modifier = Modifier.padding(11.dp).size(21.dp))
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Appearance", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    Text(if (dark) "Midnight theme enabled" else "Light theme enabled", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = dark, onCheckedChange = setDark)
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val destinations = listOf(
+        Triple("Appearance", if (dark) "Dark Mode" else "Light / Dark Mode", Icons.Default.LightMode),
+        Triple("Activity & History", "View your past actions", Icons.Default.History),
+        Triple("Memory", "Manage saved information", Icons.Default.Bookmark),
+        Triple("Tools & Permissions", "Permissions and device tools", Icons.Default.Security),
+        Triple("AI Provider & API Key", "Configure your AI provider", Icons.Default.VpnKey),
+        Triple("About", "App info and version", Icons.Default.Info)
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Settings", modifier = Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
+                Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, contentDescription = if (searchOpen) "Close search" else "Search settings", tint = MaterialTheme.colorScheme.primary)
             }
         }
-        Text("ASSISTANT", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = Electric)
-        SettingsDestination("AI Provider & API Key", "Provider, endpoint, model and secure key", Icons.Default.VpnKey) { openSection("provider") }
-        SettingsDestination("Memory", "Saved notes and assistant context", Icons.Default.Bookmark) { openSection("memory") }
-        Text("CONTROL & PRIVACY", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = Electric)
-        SettingsDestination("Tools & Permissions", "Microphone, accessibility and device actions", Icons.Default.Security) { openSection("tools") }
-        SettingsDestination("Activity & History", "Review recent runs and their status", Icons.Default.History) { openSection("activity") }
-        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Shield, tint = Electric, contentDescription = null)
-                Text("Your device actions remain permission-gated and require confirmation.", Modifier.padding(start = 10.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (searchOpen) {
+            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search settings…") }, shape = RoundedCornerShape(12.dp))
+        }
+        Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EDFF))) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art), contentDescription = "Ad Astra AI", modifier = Modifier.size(52.dp), contentScale = ContentScale.Crop)
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text("Ad Astra AI", fontWeight = FontWeight.Bold, color = Deep, fontSize = 15.sp)
+                    Text("v0.2.0", color = Color(0xFF506A8D), fontSize = 11.sp)
+                }
+            }
+        }
+        destinations.filter { it.first.contains(query, ignoreCase = true) || it.second.contains(query, ignoreCase = true) }.forEach { item ->
+            SettingsDestination(item.first, item.second, item.third) {
+                when (item.first) {
+                    "Appearance" -> setDark(!dark)
+                    "Activity & History" -> openSection("activity")
+                    "Memory" -> openSection("memory")
+                    "Tools & Permissions" -> openSection("tools")
+                    "AI Provider & API Key" -> openSection("provider")
+                }
             }
         }
     }
 }
-
 @Composable
 fun SettingsDestination(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -757,15 +976,21 @@ fun SettingsDestination(title: String, subtitle: String, icon: androidx.compose.
     }
 }
 
+
 @Composable
 fun ProviderSettingsScreen(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("AI Provider", "Configure the endpoint, model and API key.")
-        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(8.dp)) { Text("Back to Settings") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Column(Modifier.weight(1f)) {
+                Text("AI Provider & API Key", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Configure your AI provider", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.VpnKey, tint = MaterialTheme.colorScheme.primary, contentDescription = null)
+        }
         AIProviderSettings()
     }
 }
-
 @Composable
 fun ToolsSettingsScreen(repo: AstraRepository, onBack: () -> Unit) {
     ToolsScreen(repo, onBack)
