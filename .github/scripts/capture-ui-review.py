@@ -81,6 +81,7 @@ def capture(name, expected=None):
         f.write(ET.tostring(root, encoding="utf-8"))
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
         f.write(run(["adb", "exec-out", "screencap", "-p"], True))
+    print(f"Captured screenshot: {name}")
     print(f"UI_REVIEW_PASS {name}: {expected}")
 
 adb("shell", "am", "force-stop", "com.astra.agent")
