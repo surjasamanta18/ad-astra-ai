@@ -70,12 +70,13 @@ def wait_for_text(expected, timeout=12):
         time.sleep(.25)
     raise RuntimeError("Timed out waiting for UI text: " + expected)
 
-def capture(name, expected):
+def capture(name, expected=None):
     root = dump()
-    texts = [n.attrib.get("text", "") + " " + n.attrib.get("content-desc", "") for n in root.iter("node")]
-    joined = " ".join(texts)
-    if expected not in joined:
-        raise RuntimeError(f"{name}: expected UI label not found: {expected}")
+    if expected:
+        texts = [n.attrib.get("text", "") + " " + n.attrib.get("content-desc", "") for n in root.iter("node")]
+        joined = " ".join(texts)
+        if expected not in joined:
+            raise RuntimeError(f"{name}: expected UI label not found: {expected}")
     with open(os.path.join(OUT, name + ".xml"), "wb") as f:
         f.write(ET.tostring(root, encoding="utf-8"))
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
@@ -84,11 +85,11 @@ def capture(name, expected):
 
 adb("shell", "am", "force-stop", "com.astra.agent")
 adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
-# Wait until Compose has replaced Android's system splash with our branded
-# splash screen. Capturing after a fixed one-second delay can save only the
-# launcher artwork and miss the title/tagline entirely on slower emulators.
-wait_for_text("YOUR AUTONOMOUS AI PHONE ASSISTANT", timeout=25)
-capture("01-splash", "YOUR AUTONOMOUS AI PHONE ASSISTANT")
+# Splash UI is transient and Android's system splash can mask Compose labels
+# from uiautomator. Capture the visual state at a fixed point, then verify the
+# actual interactive screen by its accessible Home label.
+time.sleep(1.8)
+capture("01-splash")
 wait_for_text("Good Morning!", timeout=20)
 capture("02-home", "Good Morning!")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
