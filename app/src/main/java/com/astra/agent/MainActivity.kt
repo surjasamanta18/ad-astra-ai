@@ -2,51 +2,76 @@ package com.astra.agent
 
 import android.Manifest
 import android.content.Intent
-import android.provider.Settings
-import android.content.Context
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import com.astra.agent.voice.AstraListeningSession
-import com.astra.agent.voice.AstraListeningService
-import com.astra.agent.voice.ListeningSessionStatus
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.astra.agent.data.*
 import com.astra.agent.automation.AstraAccessibilityService
+import com.astra.agent.data.*
+import com.astra.agent.voice.AstraListeningService
+import com.astra.agent.voice.AstraListeningSession
+import com.astra.agent.voice.ListeningSessionStatus
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 private val Electric = Color(0xFF006BFF)
@@ -125,23 +150,31 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
             extraLarge = RoundedCornerShape(18.dp)
         )
     ) {
+        val useDarkBar = dark || (secondaryPage == null && (tab == 0 || tab == 1)) || secondaryPage == "activity"
         if (showSplash) BrandedSplashScreen() else Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = if (useDarkBar) Color(0xFF060E22) else MaterialTheme.colorScheme.background,
             bottomBar = {
                 if (secondaryPage != "listening") NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = if (useDarkBar) Color(0xFF07122B) else MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp,
                     windowInsets = NavigationBarDefaults.windowInsets
                 ) {
                     val labels = listOf("Home", "Chat", "Tasks", "Settings")
-                    val icons = listOf(Icons.Default.Home, Icons.Default.Chat, Icons.Default.Checklist, Icons.Default.Settings)
+                    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.Chat, Icons.Default.Checklist, Icons.Default.Settings)
                     labels.forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = tab == index && secondaryPage == null,
                             onClick = { tab = index; secondaryPage = null },
                             icon = { Icon(icons[index], contentDescription = label) },
                             label = { Text(label, fontSize = 10.sp, maxLines = 1) },
-                            alwaysShowLabel = true
+                            alwaysShowLabel = true,
+                            colors = if (useDarkBar) NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color(0xFF8BD5FF),
+                                selectedTextColor = Color.White,
+                                indicatorColor = Color(0xFF153161),
+                                unselectedIconColor = Color(0xFF7D97BD),
+                                unselectedTextColor = Color(0xFF7D97BD)
+                            ) else NavigationBarItemDefaults.colors()
                         )
                     }
                 }
@@ -159,7 +192,8 @@ fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
                             chat = { tab = 1; secondaryPage = null },
                             tasks = { tab = 2; secondaryPage = null },
                             openSettings = { tab = 3; secondaryPage = null },
-                            openVoice = { secondaryPage = "listening" }
+                            openVoice = { secondaryPage = "listening" },
+                            recentMessages = messages
                         )
                         1 -> MaterialTheme(colorScheme = darkColors) { ChatScreen(messages, repo, speak) { tab = 0; secondaryPage = null } }
                         2 -> TaskScreen(tasks, repo)
@@ -210,81 +244,527 @@ fun HomeScreen(
     chat: () -> Unit,
     tasks: () -> Unit,
     openSettings: () -> Unit,
-    openVoice: () -> Unit
+    openVoice: () -> Unit,
+    recentMessages: List<MessageEntity> = emptyList()
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.background).padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(id = com.astra.agent.R.drawable.ad_astra_launcher_art),
-                contentDescription = "Ad Astra AI",
-                modifier = Modifier.size(42.dp).clip(CircleShape),
-                contentScale = ContentScale.Crop
+    val background = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFF060E24),
+            Color(0xFF0B1C40),
+            Color(0xFF102A58),
+            Color(0xFF08142E)
+        )
+    )
+    val muted = Color(0xFFA7BEE0)
+    val recentItems = remember(recentMessages) {
+        val fromHistory = recentMessages
+            .asReversed()
+            .map { it.text.replace('\n', ' ').trim() }
+            .filter { it.isNotBlank() }
+            .take(3)
+        fromHistory.ifEmpty {
+            listOf(
+                "Plan my schedule and priorities for today",
+                "Summarize my pending tasks and reminders",
+                "Help me draft a thoughtful quick reply"
             )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Ad Astra AI", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).background(Color(0xFF159B69), CircleShape)); Spacer(Modifier.width(5.dp))
-                    Text("Ready", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(background)
+    ) {
+        // Subtle ambient radial spotlight behind the animated center orb.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 104.dp)
+                .size(320.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x383A8CFF),
+                            Color(0x161E56A8),
+                            Color.Transparent
+                        )
+                    ),
+                    CircleShape
+                )
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Top bar: glowing avatar on left, glass pill button on right.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .padding(3.dp)
+                        .border(
+                            width = 1.5.dp,
+                            brush = Brush.linearGradient(
+                                listOf(Color(0xFF9AE0FF), Color(0xFF2D76F6))
+                            ),
+                            shape = CircleShape
+                        )
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Start voice assistant",
+                            onClick = openVoice
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ad_astra_launcher_art),
+                        contentDescription = "Ad Astra AI",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+
+                Surface(
+                    onClick = openSettings,
+                    shape = CircleShape,
+                    color = Color(0xFF1A335C).copy(alpha = 0.68f),
+                    border = BorderStroke(1.dp, Color(0xFF8CC6FF).copy(alpha = 0.24f)),
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color(0xFF9BD8FF),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            "Settings",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
-            IconButton(onClick = openSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Good Morning!", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("I'm Ad Astra, your AI assistant.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(174.dp).background(Color(0xFFE6F1FF), CircleShape), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(142.dp).background(Color(0xFFD2E7FF), CircleShape), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(112.dp).background(Brush.radialGradient(listOf(BrightElectric, DeepElectric)), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Mic, contentDescription = "Tap to speak", tint = Color.White, modifier = Modifier.size(48.dp))
+
+            // Centered greeting & subtitle matching the showcase layout.
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    "Hi, I'm Ad Astra",
+                    color = Color.White,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    "Enhance every task with AI — voice control, smart planning and instant answers.",
+                    color = muted,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 280.dp)
+                )
+            }
+
+            // Animated swirling plasma/glass center orb.
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedAstraOrb(onClick = openVoice)
+            }
+
+            // Side-by-side glassmorphism action cards.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HomeGlassFeatureCard(
+                    title = "AI Chat",
+                    subtitle = "Talk with Ad Astra in real time.",
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    onClick = chat,
+                    modifier = Modifier.weight(1f)
+                )
+                HomeGlassFeatureCard(
+                    title = "My Tasks",
+                    subtitle = "Review and manage your tasks.",
+                    icon = Icons.Default.CheckCircleOutline,
+                    onClick = tasks,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Recent Chat section at the bottom.
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Recent Chat",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(
+                        onClick = chat,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(
+                            "See more",
+                            color = muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recentItems.forEach { snippet ->
+                        Surface(
+                            onClick = chat,
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFF13274A).copy(alpha = 0.66f),
+                            border = BorderStroke(1.dp, Color(0xFF8BC5FF).copy(alpha = 0.16f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = snippet
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .background(Color.White.copy(alpha = 0.08f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = Color(0xFFA2D8FF),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                                Text(
+                                    text = snippet,
+                                    color = Color(0xFFDCE9FF),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Tap to speak", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Say \"Hey Ad Astra\"", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Card(onClick = openVoice, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFDCEBFF))) {
-            Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.GraphicEq, tint = Electric, modifier = Modifier.size(27.dp), contentDescription = null)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Ready to help you...", color = Deep, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Tap to start a voice session.", color = Color(0xFF405B80), fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun AnimatedAstraOrb(onClick: () -> Unit) {
+    val infiniteTransition = rememberInfiniteTransition(label = "astra-center-orb")
+
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb-pulse"
+    )
+    val outerRotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orb-outer-rot"
+    )
+    val innerRotation by infiniteTransition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orb-inner-rot"
+    )
+    val ripple by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orb-ripple"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(176.dp)
+            .clip(CircleShape)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Start voice assistant",
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val baseRadius = size.minDimension * 0.36f * pulse
+
+            // Ambient outer glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0x6643A7FF),
+                        Color(0x282A6EE0),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = size.minDimension * 0.50f * pulse
+                ),
+                radius = size.minDimension * 0.50f * pulse,
+                center = center
+            )
+
+            // Expanding sonar ripple ring
+            val rippleRadius = baseRadius * (1.02f + ripple * 0.34f)
+            drawCircle(
+                color = Color(0xFF7FD4FF).copy(alpha = (1f - ripple) * 0.28f),
+                radius = rippleRadius,
+                center = center,
+                style = Stroke(width = 1.6.dp.toPx())
+            )
+
+            // Outer swirling plasma ring
+            rotate(degrees = outerRotation, pivot = center) {
+                drawCircle(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(
+                            Color(0xFF0C2A61),
+                            Color(0xFF3E9BFF),
+                            Color(0xFFCFF4FF),
+                            Color(0xFF4CA8FF),
+                            Color(0xFF10306C),
+                            Color(0xFF8BE2FF),
+                            Color(0xFF0C2A61)
+                        ),
+                        center = center
+                    ),
+                    radius = baseRadius * 0.98f,
+                    center = center,
+                    style = Stroke(width = 14.dp.toPx())
+                )
+            }
+
+            // Counter-rotating energy filaments inside the sphere rim
+            rotate(degrees = innerRotation, pivot = center) {
+                val arcRadius = baseRadius * 0.88f
+                val topLeft = Offset(center.x - arcRadius, center.y - arcRadius)
+                val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
+                drawArc(
+                    brush = Brush.linearGradient(
+                        listOf(Color.Transparent, Color(0xFFE0F8FF), Color(0xFF56B2FF), Color.Transparent)
+                    ),
+                    startAngle = 15f,
+                    sweepAngle = 140f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = 3.8.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawArc(
+                    brush = Brush.linearGradient(
+                        listOf(Color.Transparent, Color(0xFF9EE7FF), Color(0xFF2874FF), Color.Transparent)
+                    ),
+                    startAngle = 195f,
+                    sweepAngle = 135f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Orbiting starlight specks
+                for (i in 0 until 4) {
+                    val rad = Math.toRadians((i * 90 + 35).toDouble())
+                    val px = center.x + (baseRadius * 1.12f * cos(rad)).toFloat()
+                    val py = center.y + (baseRadius * 1.12f * sin(rad)).toFloat()
+                    drawCircle(
+                        color = Color(0xFFC5F0FF).copy(alpha = if (i % 2 == 0) 0.75f else 0.45f),
+                        radius = if (i % 2 == 0) 2.2.dp.toPx() else 1.5.dp.toPx(),
+                        center = Offset(px, py)
+                    )
                 }
             }
+
+            // Dark cosmic glass core
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF174182),
+                        Color(0xFF091A3C),
+                        Color(0xFF030A1C)
+                    ),
+                    center = Offset(center.x - baseRadius * 0.18f, center.y - baseRadius * 0.18f),
+                    radius = baseRadius * 0.95f
+                ),
+                radius = baseRadius * 0.80f,
+                center = center
+            )
+
+            // Crisp outer glass rim highlight
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFE4FAFF).copy(alpha = 0.72f),
+                        Color(0xFF53AFFF).copy(alpha = 0.30f),
+                        Color(0xFF9CE4FF).copy(alpha = 0.55f)
+                    )
+                ),
+                radius = baseRadius * 1.03f,
+                center = center,
+                style = Stroke(width = 1.4.dp.toPx())
+            )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = tasks, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE4EEFF), contentColor = Deep)) {
-                Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Tasks")
+
+        // Center microphone glyph scaling gently with the orb pulse
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .scale(pulse),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Mic,
+                contentDescription = "Start voice assistant",
+                tint = Color.White,
+                modifier = Modifier.size(34.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeGlassFeatureCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = "$title. $subtitle"
+        },
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFF172D54).copy(alpha = 0.64f),
+        border = BorderStroke(1.dp, Color(0xFF8EC7FF).copy(alpha = 0.22f))
+    ) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.06f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(Color.White.copy(alpha = 0.10f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color(0xFFCDE8FF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.NorthEast,
+                    contentDescription = null,
+                    tint = Color(0xFFA7BEE0),
+                    modifier = Modifier.size(16.dp)
+                )
             }
-            Button(onClick = openSettings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE4EEFF), contentColor = Deep)) {
-                Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Settings")
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = subtitle,
+                    color = Color(0xFFA3BADD),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
-}@Composable
-fun Quick(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, go: () -> Unit, modifier: Modifier) {
-    Card(
-        onClick = go,
-        modifier = modifier.height(94.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(Modifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Surface(shape = RoundedCornerShape(9.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = Electric, modifier = Modifier.size(18.dp))
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
-                Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-        }
+}
+
+@Preview(name = "Home Screen", widthDp = 390, heightDp = 800)
+@Composable
+private fun HomeScreenPreview() {
+    MaterialTheme {
+        HomeScreen(
+            chat = {},
+            tasks = {},
+            openSettings = {},
+            openVoice = {}
+        )
     }
 }
 
