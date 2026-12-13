@@ -63,12 +63,18 @@ def tap_text(target, exact=False, timeout=12):
 def wait_for_text(expected, timeout=12):
     deadline = time.time() + timeout
     last_seen = ""
+    launcher_anr_waits = 0
     while time.time() < deadline:
         root = dump()
         joined = " ".join(n.attrib.get("text", "") + " " + n.attrib.get("content-desc", "") for n in root.iter("node"))
         if expected in joined:
             return
         last_seen = joined
+        if "Pixel Launcher isn't responding" in joined and launcher_anr_waits < 2:
+            print("Waiting for Pixel Launcher to recover from its startup ANR.")
+            tap_text("Wait", exact=True, timeout=3)
+            launcher_anr_waits += 1
+            continue
         time.sleep(.25)
     raise RuntimeError(f"Timed out waiting for UI text: {expected}; visible UI text: {last_seen}")
 
