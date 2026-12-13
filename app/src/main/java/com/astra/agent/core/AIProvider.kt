@@ -1,6 +1,7 @@
 package com.astra.agent.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,8 +47,8 @@ data class OpenAICompatibleConfig(
     val endpoint: String,
     val model: String,
     val apiKey: String,
-    val connectTimeoutMs: Int = 10_000,
-    val readTimeoutMs: Int = 20_000
+    val connectTimeoutMs: Int = 15_000,
+    val readTimeoutMs: Int = 45_000
 ) {
     fun validate() {
         try {
@@ -140,23 +141,26 @@ data class OpenAICompatibleConfig(
 /** HTTP adapter for providers exposing the OpenAI-compatible chat-completions API. */
 class OpenAICompatibleProvider(private val config: OpenAICompatibleConfig) : AIProvider {
     companion object {
+        const val MAX_ATTEMPTS = 2
+        internal fun isRetryable(kind: AIProviderFailureKind): Boolean = kind in setOf(
+            AIProviderFailureKind.TIMEOUT, AIProviderFailureKind.NETWORK,
+            AIProviderFailureKind.QUOTA, AIProviderFailureKind.SERVER
+        )
+        internal fun retryDelayMs(failedAttempt: Int): Long = 800L
         fun httpFailure(status: Int): AIProviderException = when (status) {
             401 -> AIProviderException(AIProviderFailureKind.AUTHENTICATION, "Authentication failed. Check the API key.")
             403 -> AIProviderException(AIProviderFailureKind.PERMISSION, "Provider denied the request. Check key permissions.")
             404 -> AIProviderException(AIProviderFailureKind.NOT_FOUND, "Endpoint or model not found.")
-            429 -> AIProviderException(AIProviderFailureKind.QUOTA, "Quota or rate limit reached.")
-            in 500..599 -> AIProviderException(AIProviderFailureKind.SERVER, "Provider server error.")
+            408 -> AIProviderException(AIProviderFailureKind.TIMEOUT, "Provider request timed out (HTTP 408).")
+            429 -> AIProviderException(AIProviderFailureKind.QUOTA, "Quota or rate limit reached (HTTP 429).")
+            in 500..599 -> AIProviderException(AIProviderFailureKind.SERVER, "Provider server error (HTTP $status).")
             else -> AIProviderException(AIProviderFailureKind.INVALID_RESPONSE, "Provider returned HTTP $status.")
         }
     }
 
     override suspend fun complete(request: AICompletionRequest): AICompletionResponse =
         withContext(Dispatchers.IO) {
-            try {
-                config.validate()
-            } catch (error: AIProviderException) {
-                throw error
-            }
+            config.validate()
             require(request.model.isNotBlank()) { "Model name must not be blank." }
             require(request.messages.isNotEmpty()) { "At least one message is required." }
             require(request.messages.all { it.role in setOf("system", "user", "assistant") }) {
@@ -165,58 +169,71 @@ class OpenAICompatibleProvider(private val config: OpenAICompatibleConfig) : AIP
             require(request.messages.all { it.content.isNotBlank() }) { "Message content must not be blank." }
             require(request.maxTokens in 1..4096) { "Invalid token limit." }
 
-            val connection = try {
-                (URL(config.normalizedEndpoint()).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = config.connectTimeoutMs
-                    readTimeout = config.readTimeoutMs
-                    doOutput = true
-                    setRequestProperty("Authorization", "Bearer ${config.apiKey}")
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Accept", "application/json")
+            var attempt = 1
+            while (true) {
+                try {
+                    return@withContext completeOnce(request)
+                } catch (error: AIProviderException) {
+                    if (attempt >= MAX_ATTEMPTS || !isRetryable(error.kind)) throw error
+                    delay(retryDelayMs(attempt))
+                    attempt++
                 }
-            } catch (_: IllegalArgumentException) {
-                throw AIProviderException(AIProviderFailureKind.INVALID_ENDPOINT, "Invalid provider endpoint URL.")
             }
-            try {
-                val body = JSONObject()
-                    .put("model", request.model)
-                    .put("messages", JSONArray().apply {
-                        request.messages.forEach { message ->
-                            put(JSONObject().put("role", message.role).put("content", message.content))
-                        }
-                    })
-                    .put("temperature", request.temperature)
-                    .put("max_tokens", request.maxTokens)
-                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                if (status !in 200..299) {
-                    throw httpFailure(status)
-                }
-                val response = JSONObject(responseBody)
-                val text = response.optJSONArray("choices")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("message")
-                    ?.optString("content")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: throw AIProviderException(AIProviderFailureKind.INVALID_RESPONSE, "AI provider returned an empty response.")
-                AICompletionResponse(text)
-            } catch (error: AIProviderException) {
-                throw error
-            } catch (_: SocketTimeoutException) {
-                throw AIProviderException(AIProviderFailureKind.TIMEOUT, "Connection timed out.")
-            } catch (_: UnknownHostException) {
-                throw AIProviderException(AIProviderFailureKind.NETWORK, "Network host could not be reached.")
-            } catch (_: ConnectException) {
-                throw AIProviderException(AIProviderFailureKind.NETWORK, "Could not connect to the network provider.")
-            } catch (_: java.net.ProtocolException) {
-                throw AIProviderException(AIProviderFailureKind.INVALID_ENDPOINT, "Provider endpoint protocol is incompatible.")
-            } catch (_: IOException) {
-                throw AIProviderException(AIProviderFailureKind.NETWORK, "Network request failed.")
-            } finally {
-                connection.disconnect()
-            }
+            @Suppress("UNREACHABLE_CODE")
+            AICompletionResponse("")
         }
+
+    private fun completeOnce(request: AICompletionRequest): AICompletionResponse {
+        val connection = try {
+            (URL(config.normalizedEndpoint()).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = config.connectTimeoutMs
+                readTimeout = config.readTimeoutMs
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json")
+            }
+        } catch (_: IllegalArgumentException) {
+            throw AIProviderException(AIProviderFailureKind.INVALID_ENDPOINT, "Invalid provider endpoint URL.")
+        }
+        try {
+            val body = JSONObject()
+                .put("model", request.model)
+                .put("messages", JSONArray().apply {
+                    request.messages.forEach { message ->
+                        put(JSONObject().put("role", message.role).put("content", message.content))
+                    }
+                })
+                .put("temperature", request.temperature)
+                .put("max_tokens", request.maxTokens)
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw httpFailure(status)
+            val response = JSONObject(responseBody)
+            val text = response.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                ?.takeIf { it.isNotBlank() }
+                ?: throw AIProviderException(AIProviderFailureKind.INVALID_RESPONSE, "AI provider returned an empty response.")
+            return AICompletionResponse(text)
+        } catch (error: AIProviderException) {
+            throw error
+        } catch (_: SocketTimeoutException) {
+            throw AIProviderException(AIProviderFailureKind.TIMEOUT, "Connection timed out.")
+        } catch (_: UnknownHostException) {
+            throw AIProviderException(AIProviderFailureKind.NETWORK, "Network host could not be reached.")
+        } catch (_: ConnectException) {
+            throw AIProviderException(AIProviderFailureKind.NETWORK, "Could not connect to the network provider.")
+        } catch (_: java.net.ProtocolException) {
+            throw AIProviderException(AIProviderFailureKind.INVALID_ENDPOINT, "Provider endpoint protocol is incompatible.")
+        } catch (_: IOException) {
+            throw AIProviderException(AIProviderFailureKind.NETWORK, "Network request failed.")
+        } finally {
+            connection.disconnect()
+        }
+    }
 }

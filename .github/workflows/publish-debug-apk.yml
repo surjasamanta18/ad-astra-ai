@@ -1,0 +1,79 @@
+name: Publish tested Android 11 debug APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+      - name: Install required Android SDK packages
+        run: |
+          sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest
+      - name: Build debug APK
+        run: ./gradlew assembleDebug
+      - name: Verify APK archive, Android compatibility, and signatures
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ZIPALIGN" -c -v 4 "$APK"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.astra.agent'"
+          echo "$BADGING" | grep -F "sdkVersion:'26'"
+          echo "$BADGING" | grep -F "targetSdkVersion:'35'"
+          SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          echo "$SIGNATURE"
+          echo "$SIGNATURE" | grep -F "Verified using v2 scheme (APK Signature Scheme v2): true"
+          "$APKSIGNER" verify --min-sdk-version 30 "$APK"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:minSdkVersion(0x0101020c)=(type 0x10)0x1a"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:targetSdkVersion(0x01010270)=(type 0x10)0x23"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml |
+            grep -F "android:extractNativeLibs(0x010104ea)=(type 0x12)0x0"
+          sha256sum "$APK"
+      - name: Verify KVM is available
+        run: |
+          sudo gpasswd -a "$USER" kvm
+          sudo chmod 0666 /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
+      - name: Install and smoke-test on Android 11 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 600
+          script: |
+            bash .github/scripts/install-api30.sh
+            python3 .github/scripts/capture-ui-review.py
+      - name: Publish private prerelease with the tested APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ad-astra-debug-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk             --title "Ad Astra AI debug build ${GITHUB_RUN_NUMBER}"             --notes "Automated debug APK. Unit tests, APK/signature checks, and Android 11 emulator UI smoke test passed. Source commit: ${GITHUB_SHA}."             --prerelease
