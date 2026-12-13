@@ -190,7 +190,7 @@ class OpenAICompatibleProvider(private val config: OpenAICompatibleConfig) : AIP
                 connectTimeout = config.connectTimeoutMs
                 readTimeout = config.readTimeoutMs
                 doOutput = true
-                setRequestProperty("Authorization", "Bearer \${config.apiKey}")
+                setRequestProperty("Authorization", "Bearer ${config.apiKey}")
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Accept", "application/json")
             }
