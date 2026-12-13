@@ -62,13 +62,15 @@ def tap_text(target, exact=False, timeout=12):
 
 def wait_for_text(expected, timeout=12):
     deadline = time.time() + timeout
+    last_seen = ""
     while time.time() < deadline:
         root = dump()
         joined = " ".join(n.attrib.get("text", "") + " " + n.attrib.get("content-desc", "") for n in root.iter("node"))
         if expected in joined:
             return
+        last_seen = joined
         time.sleep(.25)
-    raise RuntimeError("Timed out waiting for UI text: " + expected)
+    raise RuntimeError(f"Timed out waiting for UI text: {expected}; visible UI text: {last_seen}")
 
 def capture(name, expected=None, screenshot_first=False):
     # Splash screens are transient: capture pixels before the comparatively
@@ -95,8 +97,8 @@ adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
 # can take longer than the splash's 2.2-second display window, so validate the
 # stable Home destination separately rather than racing the splash animation.
 capture("01-splash", screenshot_first=True)
-wait_for_text("Good Morning!", timeout=20)
-capture("02-home", "Good Morning!")
+wait_for_text("Hi, I'm Ad Astra", timeout=20)
+capture("02-home", "Hi, I'm Ad Astra")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
 tap_text("Tasks", exact=True); capture("04-tasks", "Tasks")
 tap_text("Settings", exact=True); capture("05-settings", "Settings")
@@ -110,7 +112,7 @@ tap_text("AI Provider & API Key"); capture("09-provider", "AI Provider & API Key
 tap_text("Back", exact=True)
 tap_text("Home", exact=True); time.sleep(.5)
 adb("shell", "pm", "grant", "com.astra.agent", "android.permission.RECORD_AUDIO")
-tap_text("Ready to help you")
+tap_text("Start voice assistant", exact=True)
 # Capture the Listening destination in its safe, microphone-off state.
 # The test must never start a live microphone session automatically.
 capture("10-listening", "Voice session is off")

@@ -60,13 +60,17 @@ jobs:
       - name: Reclaim unused runner disk space for the Android emulator
         run: |
           set -euo pipefail
-          echo "Disk space before cleanup:"
-          df -h /
+          echo "Disk space before AVD creation (runner, home, and Android SDK filesystems):"
+          df -h / "$HOME" "$ANDROID_HOME"
+          df -Pk "$HOME"
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
-          echo "Disk space after cleanup:"
-          df -h /
-          AVAILABLE_KB="$(df -Pk / | awk 'NR==2 {print $4}')"
-          test "$AVAILABLE_KB" -ge 9000000
+          echo "Disk space after cleanup, before AVD creation:"
+          df -h / "$HOME" "$ANDROID_HOME"
+          AVAILABLE_KB="$(df -Pk "$HOME" | awk 'NR==2 {print $4}')"
+          if [ "$AVAILABLE_KB" -lt 9000000 ]; then
+            echo "::error::Only ${AVAILABLE_KB} KiB is available for AVD userdata; at least 9000000 KiB is required."
+            exit 1
+          fi
       - name: Install and smoke-test on Android 11 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -74,13 +78,22 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_2
-          disk-size: 2048M
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           emulator-boot-timeout: 600
+          pre-emulator-launch-script: |
+            echo "Disk space immediately before emulator startup:"
+            df -h "$ANDROID_AVD_HOME" "$ANDROID_AVD_HOME/test.avd"
+            df -Pk "$ANDROID_AVD_HOME/test.avd"
+            du -sh "$ANDROID_AVD_HOME/test.avd"
           script: |
             bash .github/scripts/install-api30.sh
             python3 .github/scripts/capture-ui-review.py
+      - name: Verify tested source commit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Publishing APK built and smoke-tested from commit $GITHUB_SHA"
       - name: Publish private prerelease with the tested APK
         env:
           GH_TOKEN: ${{ github.token }}
