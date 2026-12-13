@@ -101,6 +101,7 @@ jobs:
           set -euo pipefail
           TAG="ad-astra-debug-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
+            --target "$GITHUB_SHA" \
             --title "Ad Astra AI debug build ${GITHUB_RUN_NUMBER}" \
             --notes "Automated debug APK. Unit tests, APK/signature checks, and Android 11 emulator UI smoke test passed. Source commit: ${GITHUB_SHA}." \
             --prerelease
