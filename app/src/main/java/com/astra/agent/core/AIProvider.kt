@@ -146,7 +146,7 @@ class OpenAICompatibleProvider(private val config: OpenAICompatibleConfig) : AIP
             AIProviderFailureKind.TIMEOUT, AIProviderFailureKind.NETWORK,
             AIProviderFailureKind.QUOTA, AIProviderFailureKind.SERVER
         )
-        internal fun retryDelayMs(failedAttempt: Int): Long = if (failedAttempt <= 1) 800L else 1_600L
+        internal fun retryDelayMs(failedAttempt: Int): Long = 800L
         fun httpFailure(status: Int): AIProviderException = when (status) {
             401 -> AIProviderException(AIProviderFailureKind.AUTHENTICATION, "Authentication failed. Check the API key.")
             403 -> AIProviderException(AIProviderFailureKind.PERMISSION, "Provider denied the request. Check key permissions.")
