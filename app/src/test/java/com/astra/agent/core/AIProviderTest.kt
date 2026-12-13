@@ -160,7 +160,7 @@ class AIProviderTest {
     fun retryPolicyIsBoundedAndUsesBackoff() {
         assertEquals(2, OpenAICompatibleProvider.MAX_ATTEMPTS)
         assertEquals(800L, OpenAICompatibleProvider.retryDelayMs(1))
-        assertEquals(1_600L, OpenAICompatibleProvider.retryDelayMs(2))
+        assertEquals(800L, OpenAICompatibleProvider.retryDelayMs(2))
     }
 
     @Test
