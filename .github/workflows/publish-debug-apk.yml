@@ -65,7 +65,7 @@ jobs:
           target: google_apis
           profile: pixel_2
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -partition-size 2048
           emulator-boot-timeout: 600
           script: |
             bash .github/scripts/install-api30.sh
@@ -76,4 +76,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="ad-astra-debug-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk             --title "Ad Astra AI debug build ${GITHUB_RUN_NUMBER}"             --notes "Automated debug APK. Unit tests, APK/signature checks, and Android 11 emulator UI smoke test passed. Source commit: ${GITHUB_SHA}."             --prerelease
+          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
+            --title "Ad Astra AI debug build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated debug APK. Unit tests, APK/signature checks, and Android 11 emulator UI smoke test passed. Source commit: ${GITHUB_SHA}." \
+            --prerelease
