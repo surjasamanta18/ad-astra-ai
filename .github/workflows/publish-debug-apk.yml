@@ -64,8 +64,9 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_2
+          disk-size: 2048M
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -partition-size 2048
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           emulator-boot-timeout: 600
           script: |
             bash .github/scripts/install-api30.sh
