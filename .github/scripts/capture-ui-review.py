@@ -95,8 +95,8 @@ adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
 # can take longer than the splash's 2.2-second display window, so validate the
 # stable Home destination separately rather than racing the splash animation.
 capture("01-splash", screenshot_first=True)
-wait_for_text("Good Morning!", timeout=20)
-capture("02-home", "Good Morning!")
+wait_for_text("Hi, I'm Ad Astra", timeout=20)
+capture("02-home", "Hi, I'm Ad Astra")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
 tap_text("Tasks", exact=True); capture("04-tasks", "Tasks")
 tap_text("Settings", exact=True); capture("05-settings", "Settings")
