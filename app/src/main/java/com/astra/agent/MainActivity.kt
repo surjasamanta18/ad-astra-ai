@@ -2,11 +2,15 @@ package com.astra.agent
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -85,7 +89,16 @@ import com.astra.agent.automation.AstraAccessibilityService
 import com.astra.agent.data.*
 import com.astra.agent.voice.AstraListeningService
 import com.astra.agent.voice.AstraListeningSession
+import com.astra.agent.voice.AstraVoicePreferences
 import com.astra.agent.voice.ListeningSessionStatus
+import com.astra.agent.voice.PendingVoiceConfirmation
+import com.astra.agent.voice.VoiceAssistantState
+import com.astra.agent.voice.VoiceCommandLanguage
+import com.astra.agent.voice.VoicePipelinePhase
+import com.astra.agent.voice.WakeWordModelAvailability
+import com.astra.agent.voice.WakeWordModelGate
+import com.astra.agent.voice.WakeWordModelInfo
+import com.astra.agent.voice.WakeWordSensitivity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -104,10 +117,15 @@ private val AppSurface = Color(0xFFFFFFFF)
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var openListeningTrigger by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        syncVoiceAssistantStartupState()
+        if (intent?.getBooleanExtra(AstraListeningService.EXTRA_OPEN_LISTENING, false) == true) {
+            openListeningTrigger++
+        }
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) {
@@ -122,10 +140,38 @@ class MainActivity : ComponentActivity() {
         val repo = AstraRepository(AstraDatabase.get(this).dao(), this)
         lifecycleScope.launch { repo.markStaleRunsInterrupted() }
         setContent {
-            AstraShell(repo) { text ->
+            AstraShell(repo, openListeningTrigger) { text ->
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "astra")
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(AstraListeningService.EXTRA_OPEN_LISTENING, false)) {
+            openListeningTrigger++
+        }
+    }
+
+    private fun syncVoiceAssistantStartupState() {
+        val voicePrefs = AstraVoicePreferences(this)
+        val modelInfo = WakeWordModelGate.inspect(this)
+        val powerManager = getSystemService(PowerManager::class.java)
+        val batterySaver = powerManager?.isPowerSaveMode == true
+        val isRunning = AstraListeningSession.voiceState.value.foregroundServiceRunning
+        val interrupted = voicePrefs.consumeUnexpectedInterruptionNotice(isRunning)
+        AstraListeningSession.syncPreferences(
+            sensitivity = voicePrefs.sensitivity,
+            language = voicePrefs.language,
+            modelInfo = modelInfo,
+            batterySaverActive = batterySaver,
+            interruptedNotice = if (interrupted) {
+                "Previous background voice session ended unexpectedly (OS kill or battery restriction). Tap Start to resume."
+            } else {
+                null
+            },
+        )
     }
 
     override fun onDestroy() {
@@ -137,10 +183,15 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AstraShell(repo: AstraRepository, speak: (String) -> Unit) {
+fun AstraShell(repo: AstraRepository, openListeningTrigger: Int = 0, speak: (String) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var dark by remember { mutableStateOf(false) }
     var secondaryPage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openListeningTrigger) {
+        if (openListeningTrigger > 0) {
+            secondaryPage = "listening"
+        }
+    }
     val messages by repo.messages.collectAsStateWithLifecycle(initialValue = emptyList())
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val memories by repo.memories.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -806,97 +857,446 @@ fun ScreenHeader(title: String, subtitle: String) {
 @Composable
 fun ListeningScreen(onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val state by AstraListeningSession.state.collectAsStateWithLifecycle()
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val voiceState by AstraListeningSession.voiceState.collectAsStateWithLifecycle()
+
+    fun checkMicGranted(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    var micGranted by remember { mutableStateOf(checkMicGranted()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                micGranted = checkMicGranted()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun launchService(action: String) {
+        val intent = Intent(context, AstraListeningService::class.java).setAction(action)
+        if (action == AstraListeningService.ACTION_START || action == AstraListeningService.ACTION_RESUME) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micGranted = granted
         if (granted) {
-            context.startForegroundService(Intent(context, AstraListeningService::class.java))
+            launchService(AstraListeningService.ACTION_START)
         } else {
             AstraListeningSession.permissionDenied("Microphone permission denied. The microphone remains off.")
         }
     }
-    val active = state.status == ListeningSessionStatus.ACTIVE
-    val starting = state.status == ListeningSessionStatus.STARTING
-    val statusColor = when (state.status) {
-        ListeningSessionStatus.ACTIVE -> Color(0xFF25A66A)
-        ListeningSessionStatus.FAILED, ListeningSessionStatus.PERMISSION_DENIED -> MaterialTheme.colorScheme.error
-        else -> Electric
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFF020817)).padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
-            Text("Ad Astra", color = Color(0xFFAFC8F5), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Spacer(Modifier.weight(1f))
-            Text("AD ASTRA", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Box(
-                Modifier.size(210.dp).background(
-                    Brush.radialGradient(listOf(Color(0xFF1459D9), Color(0xFF09285C), Color(0xFF07152D))),
-                    CircleShape
-                ),
-                contentAlignment = Alignment.Center
+
+    ListeningScreenContent(
+        voiceState = voiceState,
+        micGranted = micGranted,
+        onBack = onBack,
+        onStart = {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
-                Box(Modifier.size(142.dp).background(Color(0xFF0B3474), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color(0xFF8EC5FF), modifier = Modifier.size(68.dp))
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
+        onPause = { launchService(AstraListeningService.ACTION_PAUSE) },
+        onResume = { launchService(AstraListeningService.ACTION_RESUME) },
+        onStop = { launchService(AstraListeningService.ACTION_STOP) },
+        onApproveConfirmation = { launchService(AstraListeningService.ACTION_CONFIRM_PENDING) },
+        onCancelConfirmation = { launchService(AstraListeningService.ACTION_CANCEL_PENDING) },
+        onSelectSensitivity = { newSensitivity ->
+            val prefs = AstraVoicePreferences(context)
+            prefs.sensitivity = newSensitivity
+            AstraListeningSession.syncPreferences(newSensitivity, prefs.language)
+            if (voiceState.foregroundServiceRunning) {
+                launchService(AstraListeningService.ACTION_RELOAD_CONFIG)
+            }
+        },
+        onSelectLanguage = { newLanguage ->
+            val prefs = AstraVoicePreferences(context)
+            prefs.language = newLanguage
+            AstraListeningSession.syncPreferences(prefs.sensitivity, newLanguage)
+            if (voiceState.foregroundServiceRunning) {
+                launchService(AstraListeningService.ACTION_RELOAD_CONFIG)
+            }
+        },
+    )
+}
+
+@Composable
+private fun ListeningScreenContent(
+    voiceState: VoiceAssistantState,
+    micGranted: Boolean,
+    onBack: () -> Unit,
+    onStart: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onStop: () -> Unit,
+    onApproveConfirmation: () -> Unit,
+    onCancelConfirmation: () -> Unit,
+    onSelectSensitivity: (WakeWordSensitivity) -> Unit,
+    onSelectLanguage: (VoiceCommandLanguage) -> Unit,
+) {
+    val phase = voiceState.phase
+    val active = voiceState.foregroundServiceRunning
+    val accentColor = when (phase) {
+        VoicePipelinePhase.WAKE_LISTENING -> Color(0xFF5CE1B8)
+        VoicePipelinePhase.COMMAND_LISTENING -> Color(0xFF39A9FF)
+        VoicePipelinePhase.PROCESSING, VoicePipelinePhase.SPEAKING -> Color(0xFF8BD5FF)
+        VoicePipelinePhase.PAUSED, VoicePipelinePhase.AWAITING_CONFIRMATION -> Color(0xFFF6C254)
+        VoicePipelinePhase.FAILED, VoicePipelinePhase.PERMISSION_DENIED -> Color(0xFFFF7D8B)
+        else -> Color(0xFF7D97BD)
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "voice-orb")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = if (phase == VoicePipelinePhase.COMMAND_LISTENING) 1.09f else if (phase == VoicePipelinePhase.WAKE_LISTENING) 1.03f else 0.98f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = if (phase == VoicePipelinePhase.COMMAND_LISTENING) 950 else 2100,
+                easing = FastOutSlowInEasing,
+            ),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "orb-scale",
+    )
+
+    val phaseHeadline = when (phase) {
+        VoicePipelinePhase.STARTING -> "Starting voice service…"
+        VoicePipelinePhase.WAKE_LISTENING -> "Listening for \"Hey Astra\""
+        VoicePipelinePhase.PAUSED -> "Voice listening paused"
+        VoicePipelinePhase.COMMAND_LISTENING -> "Listening for command…"
+        VoicePipelinePhase.PROCESSING -> "Processing command…"
+        VoicePipelinePhase.AWAITING_CONFIRMATION -> "Confirmation required"
+        VoicePipelinePhase.SPEAKING -> "Speaking response…"
+        VoicePipelinePhase.PERMISSION_DENIED -> "Microphone permission needed"
+        VoicePipelinePhase.FAILED -> "Voice session unavailable"
+        VoicePipelinePhase.OFF, VoicePipelinePhase.STOPPED -> "Background voice is off"
+    }
+
+    AstraGlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            AstraSubScreenHeader(
+                title = "Voice Assistant",
+                subtitle = "On-device \"Hey Astra\" background pipeline",
+                onBack = onBack,
+                trailingIcon = Icons.Default.GraphicEq,
+            )
+
+            // Central status orb
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(182.dp)
+                        .scale(if (active && phase != VoicePipelinePhase.PAUSED) pulseScale else 1f)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    accentColor.copy(alpha = if (active) 0.34f else 0.14f),
+                                    Color(0xFF0A2454).copy(alpha = 0.72f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(126.dp)
+                            .background(Color(0xFF0E2958).copy(alpha = 0.88f), CircleShape)
+                            .border(1.5.dp, accentColor.copy(alpha = 0.55f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = when (phase) {
+                                VoicePipelinePhase.PAUSED -> Icons.Default.Pause
+                                VoicePipelinePhase.SPEAKING -> Icons.Default.VolumeUp
+                                VoicePipelinePhase.AWAITING_CONFIRMATION -> Icons.Default.VerifiedUser
+                                VoicePipelinePhase.PERMISSION_DENIED, VoicePipelinePhase.FAILED -> Icons.Default.MicOff
+                                else -> Icons.Default.GraphicEq
+                            },
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(56.dp),
+                        )
+                    }
+                }
+
+                AstraStatusPill(
+                    text = phase.name.replace('_', ' '),
+                    accentColor = accentColor,
+                )
+
+                Text(
+                    text = phaseHeadline,
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+
+                Text(
+                    text = voiceState.message,
+                    color = Color(0xFFA7BEE0),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            // Unexpected interruption recovery banner
+            voiceState.processInterruptedNotice?.let { notice ->
+                AstraGlassCard(
+                    cornerRadius = 16.dp,
+                    borderColor = Color(0xFFF6C254),
+                    borderAlpha = 0.42f,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "Session Interrupted",
+                            color = Color(0xFFF6C254),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = notice,
+                            color = Color(0xFFDCE9FF),
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
                 }
             }
-            Text(
-                when {
-                    active -> "I'm listening"
-                    starting -> "Starting session…"
-                    state.status == ListeningSessionStatus.FAILED -> "Session unavailable"
-                    state.status == ListeningSessionStatus.PERMISSION_DENIED -> "Permission needed"
-                    else -> "Voice session is off"
-                },
-                color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                state.message,
-                color = Color(0xFFAFC8F5), fontSize = 13.sp, lineHeight = 19.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            Surface(color = Color(0xFF0B1D3A), shape = RoundedCornerShape(30.dp)) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).background(statusColor, CircleShape))
-                    Spacer(Modifier.width(8.dp))
-                    Text(state.status.name.replace('_', ' '), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+
+            // Explicit confirmation card when external action awaits approval
+            voiceState.pendingConfirmation?.let { confirmation ->
+                AstraGlassCard(
+                    cornerRadius = 18.dp,
+                    borderColor = Color(0xFFF6C254),
+                    borderAlpha = 0.50f,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Approve Action?",
+                            color = Color(0xFFF6C254),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = confirmation.request.explanation,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onApproveConfirmation,
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF)),
+                            ) {
+                                Text("Approve", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = onCancelConfirmation,
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFFFF7D8B).copy(alpha = 0.45f)),
+                            ) {
+                                Text("Cancel", color = Color(0xFFFFB2BB))
+                            }
+                        }
+                    }
                 }
             }
-        }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!active && !starting) {
+
+            // Recent interaction card (real data only)
+            if (voiceState.lastDetectedPhrase != null || voiceState.lastCommand != null || voiceState.lastResponse != null) {
+                AstraGlassCard(cornerRadius = 18.dp) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Latest Voice Interaction",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        voiceState.lastDetectedPhrase?.let {
+                            AboutDetailRow("Wake phrase", it)
+                        }
+                        voiceState.lastCommand?.let {
+                            AboutDetailRow("Recognized", it)
+                        }
+                        voiceState.lastResponse?.let {
+                            Text(
+                                text = it,
+                                color = Color(0xFFCDE8FF),
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Sensitivity & language controls
+            AstraGlassCard(cornerRadius = 18.dp) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    VoiceOptionSelectorRow(
+                        title = "Wake Sensitivity",
+                        options = WakeWordSensitivity.entries.map { it to it.label },
+                        selected = voiceState.sensitivity,
+                        onSelect = onSelectSensitivity,
+                    )
+                    HorizontalDivider(color = Color(0xFF8EC7FF).copy(alpha = 0.14f))
+                    VoiceOptionSelectorRow(
+                        title = "Command Language",
+                        options = VoiceCommandLanguage.entries.map { it to it.shortLabel },
+                        selected = voiceState.language,
+                        onSelect = onSelectLanguage,
+                    )
+                    HorizontalDivider(color = Color(0xFF8EC7FF).copy(alpha = 0.14f))
+                    AboutDetailRow("Microphone permission", if (micGranted) "Granted" else "Not granted")
+                    AboutDetailRow(
+                        "Local model",
+                        if (voiceState.modelInfo?.availability == WakeWordModelAvailability.AVAILABLE) {
+                            "Sherpa-ONNX (${voiceState.modelInfo.license})"
+                        } else {
+                            voiceState.modelInfo?.availability?.name ?: "Checking"
+                        },
+                    )
+                }
+            }
+
+            // Primary controls
+            if (!active) {
                 Button(
-                    onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006BFF))
+                    onClick = onStart,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF)),
                 ) {
                     Icon(Icons.Default.Mic, contentDescription = null)
-                    Spacer(Modifier.width(9.dp))
-                    Text("Start listening")
+                    Spacer(Modifier.width(8.dp))
+                    Text("Start Background Listening", fontWeight = FontWeight.SemiBold)
                 }
             } else {
-                Button(
-                    onClick = { context.startService(Intent(context, AstraListeningService::class.java).setAction(AstraListeningService.ACTION_STOP)) },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42332))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(Modifier.width(9.dp))
-                    Text("Stop microphone")
+                    if (voiceState.canResume) {
+                        Button(
+                            onClick = onResume,
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF)),
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Resume", fontWeight = FontWeight.SemiBold)
+                        }
+                    } else if (voiceState.canPause) {
+                        OutlinedButton(
+                            onClick = onPause,
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color(0xFF8EC7FF).copy(alpha = 0.36f)),
+                        ) {
+                            Icon(Icons.Default.Pause, contentDescription = null, tint = Color(0xFFCDE8FF))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Pause", color = Color.White)
+                        }
+                    }
+                    Button(
+                        onClick = onStop,
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42332)),
+                    ) {
+                        Icon(Icons.Default.Stop, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Stop", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
+
             Text(
-                "The microphone runs only while this visible session is active. You can stop it here or from its notification.",
-                color = Color(0xFF8199BC), fontSize = 11.sp, lineHeight = 16.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                text = "Wake-word detection runs locally via Sherpa-ONNX (Apache-2.0) in a visible foreground service. Audio is never saved or uploaded. Stop or pause anytime from here or the notification.",
+                color = Color(0xFF8199BC),
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             )
         }
+    }
+}
+
+@Preview(name = "Listening Screen", widthDp = 390, heightDp = 820)
+@Composable
+private fun ListeningScreenPreview() {
+    MaterialTheme {
+        ListeningScreenContent(
+            voiceState = VoiceAssistantState(
+                phase = VoicePipelinePhase.WAKE_LISTENING,
+                message = "Microphone active - listening locally for Hey Astra",
+                backgroundEnabled = true,
+                foregroundServiceRunning = true,
+                microphoneHardwareActive = true,
+                modelInfo = WakeWordModelInfo(WakeWordModelAvailability.AVAILABLE),
+            ),
+            micGranted = true,
+            onBack = {},
+            onStart = {},
+            onPause = {},
+            onResume = {},
+            onStop = {},
+            onApproveConfirmation = {},
+            onCancelConfirmation = {},
+            onSelectSensitivity = {},
+            onSelectLanguage = {},
+        )
     }
 }
 
@@ -2955,57 +3355,57 @@ private fun GlassPermissionItem(
 }
 
 @Composable
-fun WakeListeningControls() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val listeningState by com.astra.agent.voice.AstraListeningSession.state.collectAsStateWithLifecycle()
-    var pendingStart by remember { mutableStateOf(false) }
-    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && pendingStart) {
-            pendingStart = false
-            try {
-                val intent = Intent(context, com.astra.agent.voice.AstraListeningService::class.java)
-                if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
-            } catch (error: Exception) {
-                com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.FAILED, "Unable to start: ${error.message ?: "unknown error"}")
-            }
-        } else {
-            pendingStart = false
-            com.astra.agent.voice.AstraListeningSession.update(com.astra.agent.voice.ListeningSessionStatus.PERMISSION_DENIED, "Permission denied - microphone remains off")
-        }
-    }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        // Notification authorization is independent: microphone capture can start even if
-        // Android prevents the session notification from being shown.
-        if (pendingStart) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        else if (!granted) pendingStart = false
-    }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Microphone session", fontWeight = FontWeight.Bold)
-            Text("Explicit, visible listening for 'Hey Ad Astra'. Audio stays on-device and is never saved or uploaded.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(listeningState.message, color = if (listeningState.status == com.astra.agent.voice.ListeningSessionStatus.ACTIVE) Electric else MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(
-                enabled = listeningState.canStart,
-                onClick = {
-                    pendingStart = true
-                    if (android.os.Build.VERSION.SDK_INT >= 33) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+private fun <T> VoiceOptionSelectorRow(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            color = Color(0xFFA7BEE0),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0C1B38).copy(alpha = 0.78f), RoundedCornerShape(12.dp))
+                .border(1.dp, Color(0xFF8EC7FF).copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            options.forEach { (value, label) ->
+                val isSelected = value == selected
+                Surface(
+                    onClick = { onSelect(value) },
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isSelected) Color(0xFF1A3F7A).copy(alpha = 0.88f) else Color.Transparent,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) Color(0xFF7DD3FF).copy(alpha = 0.45f) else Color.Transparent,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 40.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = "$title: $label" },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) Color.White else Color(0xFF9CB6DA),
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Start visible session") }
-            OutlinedButton(
-                enabled = listeningState.canStop,
-                onClick = {
-                    context.startService(
-                        Intent(context, com.astra.agent.voice.AstraListeningService::class.java)
-                            .setAction(com.astra.agent.voice.AstraListeningService.ACTION_STOP)
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Stop session") }
+                }
+            }
         }
     }
 }
@@ -3020,6 +3420,7 @@ fun SettingsScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val voiceState by AstraListeningSession.voiceState.collectAsStateWithLifecycle()
 
     fun readProviderSummary(): Pair<Boolean, String> {
         val prefs = context.applicationContext.getSharedPreferences("astra_ai_settings", android.content.Context.MODE_PRIVATE)
@@ -3032,20 +3433,47 @@ fun SettingsScreen(
     }
 
     fun readMicGranted(): Boolean =
-        androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
 
     fun readAccessibilityEnabled(): Boolean = runCatching {
         val serviceName = context.packageName + "/" + AstraAccessibilityService::class.java.name
-        android.provider.Settings.Secure.getString(
+        Settings.Secure.getString(
             context.contentResolver,
-            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         )?.split(':')?.any { it.equals(serviceName, ignoreCase = true) } == true
     }.getOrDefault(false)
+
+    fun readIgnoringBatteryOptimizations(): Boolean = runCatching {
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }.getOrDefault(false)
+
+    fun launchVoiceService(action: String) {
+        val intent = Intent(context, AstraListeningService::class.java).setAction(action)
+        if (action == AstraListeningService.ACTION_START || action == AstraListeningService.ACTION_RESUME) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+    }
 
     var providerState by remember { mutableStateOf(readProviderSummary()) }
     var micGranted by remember { mutableStateOf(readMicGranted()) }
     var accessibilityEnabled by remember { mutableStateOf(readAccessibilityEnabled()) }
+    var batteryUnrestricted by remember { mutableStateOf(readIgnoringBatteryOptimizations()) }
+
+    val voiceMicLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micGranted = granted
+        if (granted) {
+            launchVoiceService(AstraListeningService.ACTION_START)
+        } else {
+            AstraListeningSession.permissionDenied("Permission denied - microphone remains off")
+        }
+    }
+
+    val voiceNotifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        voiceMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -3053,6 +3481,14 @@ fun SettingsScreen(
                 providerState = readProviderSummary()
                 micGranted = readMicGranted()
                 accessibilityEnabled = readAccessibilityEnabled()
+                batteryUnrestricted = readIgnoringBatteryOptimizations()
+                val prefs = AstraVoicePreferences(context)
+                AstraListeningSession.syncPreferences(
+                    sensitivity = prefs.sensitivity,
+                    language = prefs.language,
+                    modelInfo = voiceState.modelInfo ?: WakeWordModelGate.inspect(context),
+                    batterySaverActive = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true,
+                )
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -3068,7 +3504,49 @@ fun SettingsScreen(
         micGranted = micGranted,
         accessibilityEnabled = accessibilityEnabled,
         memoryCount = memoryCount,
-        sessionCount = sessionCount
+        sessionCount = sessionCount,
+        voiceState = voiceState,
+        batteryUnrestricted = batteryUnrestricted,
+        onVoiceStart = {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                voiceNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                voiceMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
+        onVoicePause = { launchVoiceService(AstraListeningService.ACTION_PAUSE) },
+        onVoiceResume = { launchVoiceService(AstraListeningService.ACTION_RESUME) },
+        onVoiceStop = { launchVoiceService(AstraListeningService.ACTION_STOP) },
+        onVoiceSensitivityChange = { newSensitivity ->
+            val prefs = AstraVoicePreferences(context)
+            prefs.sensitivity = newSensitivity
+            AstraListeningSession.syncPreferences(newSensitivity, prefs.language)
+            if (voiceState.foregroundServiceRunning) {
+                launchVoiceService(AstraListeningService.ACTION_RELOAD_CONFIG)
+            }
+        },
+        onVoiceLanguageChange = { newLanguage ->
+            val prefs = AstraVoicePreferences(context)
+            prefs.language = newLanguage
+            AstraListeningSession.syncPreferences(prefs.sensitivity, newLanguage)
+            if (voiceState.foregroundServiceRunning) {
+                launchVoiceService(AstraListeningService.ACTION_RELOAD_CONFIG)
+            }
+        },
+        onOpenBatterySettings = {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }.onFailure {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + context.packageName),
+                    ),
+                )
+            }
+        },
     )
 }
 
@@ -3083,7 +3561,16 @@ private fun SettingsScreenContent(
     accessibilityEnabled: Boolean,
     memoryCount: Int,
     sessionCount: Int,
-    initialSearchOpen: Boolean = false
+    initialSearchOpen: Boolean = false,
+    voiceState: VoiceAssistantState = VoiceAssistantState(),
+    batteryUnrestricted: Boolean = false,
+    onVoiceStart: () -> Unit = {},
+    onVoicePause: () -> Unit = {},
+    onVoiceResume: () -> Unit = {},
+    onVoiceStop: () -> Unit = {},
+    onVoiceSensitivityChange: (WakeWordSensitivity) -> Unit = {},
+    onVoiceLanguageChange: (VoiceCommandLanguage) -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {},
 ) {
     var searchOpen by remember { mutableStateOf(initialSearchOpen) }
     var query by remember { mutableStateOf("") }
@@ -3095,12 +3582,13 @@ private fun SettingsScreenContent(
     }
 
     val showAppearance = matches("appearance theme dark light mode")
+    val showVoice = matches("background voice assistant wake word hey astra sensitivity language microphone battery foreground service")
     val showProvider = matches("ai provider api key endpoint model openai")
     val showTools = matches("tools permissions microphone accessibility notifications background screen actions")
     val showMemory = matches("memory saved notes context local storage")
     val showActivity = matches("activity history sessions records")
     val showAbout = matches("about ad astra version build info")
-    val anyMatches = showAppearance || showProvider || showTools || showMemory || showActivity || showAbout
+    val anyMatches = showAppearance || showVoice || showProvider || showTools || showMemory || showActivity || showAbout
 
     AstraGlassBackdrop {
         Column(
@@ -3249,6 +3737,199 @@ private fun SettingsScreenContent(
                         )
                     }
                     AstraStatusPill(text = "v0.2.0", accentColor = Color(0xFF8BD5FF))
+                }
+            }
+
+            // Background Voice Assistant card
+            if (showVoice) {
+                val (voiceStatusLabel, voiceStatusColor) = when (voiceState.phase) {
+                    VoicePipelinePhase.WAKE_LISTENING -> "Active" to Color(0xFF5CE1B8)
+                    VoicePipelinePhase.COMMAND_LISTENING,
+                    VoicePipelinePhase.PROCESSING,
+                    VoicePipelinePhase.SPEAKING,
+                    VoicePipelinePhase.STARTING -> "Busy" to Color(0xFF8BD5FF)
+                    VoicePipelinePhase.PAUSED -> "Paused" to Color(0xFFF6C254)
+                    VoicePipelinePhase.AWAITING_CONFIRMATION -> "Confirm" to Color(0xFFF6C254)
+                    VoicePipelinePhase.PERMISSION_DENIED,
+                    VoicePipelinePhase.FAILED -> "Attention" to Color(0xFFFF7D8B)
+                    VoicePipelinePhase.OFF,
+                    VoicePipelinePhase.STOPPED -> "Disabled" to Color(0xFF9CB6DA)
+                }
+
+                AstraGlassCard(cornerRadius = 18.dp) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SettingsGlassIconBox(icon = Icons.Default.GraphicEq)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Background Voice Assistant",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = "Wake phrase: \"${voiceState.wakePhrase}\"",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFA7BEE0)
+                                )
+                            }
+                            AstraStatusPill(
+                                text = voiceStatusLabel,
+                                accentColor = voiceStatusColor
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF0C1B38).copy(alpha = 0.64f), RoundedCornerShape(12.dp))
+                                .border(1.dp, Color(0xFF8EC7FF).copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AboutDetailRow(
+                                "Foreground service",
+                                if (voiceState.foregroundServiceRunning) {
+                                    "Running (${voiceState.phase.name.lowercase().replace('_', ' ')})"
+                                } else {
+                                    "Stopped"
+                                }
+                            )
+                            AboutDetailRow("Microphone permission", if (micGranted) "Granted" else "Not granted")
+                            AboutDetailRow(
+                                "Local wake model",
+                                if (voiceState.modelInfo?.availability == WakeWordModelAvailability.AVAILABLE) {
+                                    "Sherpa-ONNX (${voiceState.modelInfo.license})"
+                                } else {
+                                    voiceState.modelInfo?.availability?.name ?: "Checking"
+                                }
+                            )
+                            AboutDetailRow(
+                                "Battery optimization",
+                                if (batteryUnrestricted) "Unrestricted" else "Standard (Doze may pause)"
+                            )
+                            voiceState.processInterruptedNotice?.let { notice ->
+                                Text(
+                                    text = notice,
+                                    color = Color(0xFFF6C254),
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                            if (voiceState.batterySaverActive) {
+                                Text(
+                                    text = "Battery Saver is on; Android may restrict background voice responsiveness.",
+                                    color = Color(0xFFF6C254),
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                            if (voiceState.micPrivacyBlocked) {
+                                Text(
+                                    text = "Microphone access is currently muted by Android privacy controls.",
+                                    color = Color(0xFFFF7D8B),
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
+
+                        VoiceOptionSelectorRow(
+                            title = "Wake sensitivity",
+                            options = WakeWordSensitivity.entries.map { it to it.label },
+                            selected = voiceState.sensitivity,
+                            onSelect = onVoiceSensitivityChange
+                        )
+
+                        VoiceOptionSelectorRow(
+                            title = "Command language",
+                            options = VoiceCommandLanguage.entries.map { it to it.shortLabel },
+                            selected = voiceState.language,
+                            onSelect = onVoiceLanguageChange
+                        )
+
+                        if (!voiceState.foregroundServiceRunning) {
+                            Button(
+                                onClick = onVoiceStart,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF))
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Enable & Start Listening", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (voiceState.canResume) {
+                                    Button(
+                                        onClick = onVoiceResume,
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 42.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF))
+                                    ) {
+                                        Text("Resume", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                } else if (voiceState.canPause) {
+                                    OutlinedButton(
+                                        onClick = onVoicePause,
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 42.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, Color(0xFF8EC7FF).copy(alpha = 0.34f))
+                                    ) {
+                                        Text("Pause", color = Color.White, fontSize = 12.sp)
+                                    }
+                                }
+                                Button(
+                                    onClick = onVoiceStop,
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 42.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42332))
+                                ) {
+                                    Text("Stop", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { openSection("listening") },
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFF8EC7FF).copy(alpha = 0.24f))
+                            ) {
+                                Text("Voice console", color = Color(0xFF9BD8FF), fontSize = 11.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenBatterySettings,
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFF8EC7FF).copy(alpha = 0.24f))
+                            ) {
+                                Text("Battery settings", color = Color(0xFF9BD8FF), fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -3477,7 +4158,7 @@ private fun SettingsScreenContent(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "Try searching for appearance, provider, permissions, memory, or activity.",
+                            text = "Try searching for voice, appearance, provider, permissions, memory, or activity.",
                             color = Color(0xFFA7BEE0),
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center
@@ -3599,7 +4280,7 @@ fun ToolsSettingsScreen(repo: AstraRepository, onBack: () -> Unit) {
     ToolsScreen(repo, onBack)
 }
 
-@Preview(name = "Settings Screen", widthDp = 390, heightDp = 800)
+@Preview(name = "Settings Screen", widthDp = 390, heightDp = 960)
 @Composable
 private fun SettingsScreenPreview() {
     MaterialTheme {
@@ -3612,7 +4293,14 @@ private fun SettingsScreenPreview() {
             micGranted = true,
             accessibilityEnabled = false,
             memoryCount = 4,
-            sessionCount = 2
+            sessionCount = 2,
+            voiceState = VoiceAssistantState(
+                phase = VoicePipelinePhase.WAKE_LISTENING,
+                backgroundEnabled = true,
+                foregroundServiceRunning = true,
+                modelInfo = WakeWordModelInfo(WakeWordModelAvailability.AVAILABLE),
+            ),
+            batteryUnrestricted = false,
         )
     }
 }
