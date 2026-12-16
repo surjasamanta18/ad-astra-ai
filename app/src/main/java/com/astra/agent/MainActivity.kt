@@ -12,8 +12,10 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -122,6 +124,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         syncVoiceAssistantStartupState()
         if (intent?.getBooleanExtra(AstraListeningService.EXTRA_OPEN_LISTENING, false) == true) {
             openListeningTrigger++
@@ -251,7 +257,13 @@ fun AstraShell(repo: AstraRepository, openListeningTrigger: Int = 0, speak: (Str
                 }
             }
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
                 when (secondaryPage) {
                     "activity" -> MaterialTheme(colorScheme = darkColors) { ActivityScreen(sessions) { secondaryPage = null } }
                     "memory" -> MemoryScreen(memories, repo) { secondaryPage = null }
@@ -878,10 +890,14 @@ fun ListeningScreen(onBack: () -> Unit) {
 
     fun launchService(action: String) {
         val intent = Intent(context, AstraListeningService::class.java).setAction(action)
-        if (action == AstraListeningService.ACTION_START || action == AstraListeningService.ACTION_RESUME) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
+        try {
+            if (action == AstraListeningService.ACTION_START || action == AstraListeningService.ACTION_RESUME) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        } catch (error: Exception) {
+            AstraListeningSession.failed("Unable to control voice service: ${error.message ?: "restricted by system"}")
         }
     }
 
@@ -1355,7 +1371,13 @@ fun ChatScreen(messages: List<MessageEntity>, repo: AstraRepository, speak: (Str
             speechError = "Microphone permission was denied."
         }
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .imePadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
@@ -3058,7 +3080,16 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
                         isGranted = accessibilityEnabled,
                         actionLabel = "Manage Accessibility permission",
                         onClick = {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }.onFailure {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:" + context.packageName)
+                                    )
+                                )
+                            }
                         }
                     )
                     HorizontalDivider(color = Color(0xFF8EC7FF).copy(alpha = 0.14f))
@@ -3070,10 +3101,19 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
                         isGranted = false,
                         actionLabel = "Manage notification permission",
                         onClick = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            )
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                )
+                            }.onFailure {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:" + context.packageName)
+                                    )
+                                )
+                            }
                         }
                     )
                     HorizontalDivider(color = Color(0xFF8EC7FF).copy(alpha = 0.14f))
@@ -3450,10 +3490,14 @@ fun SettingsScreen(
 
     fun launchVoiceService(action: String) {
         val intent = Intent(context, AstraListeningService::class.java).setAction(action)
-        if (action == AstraListeningService.ACTION_START || action == AstraListeningService.ACTION_RESUME) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
+        try {
+            if (action == AstraListeningService.ACTION_START || action == AstraListeningService.ACTION_RESUME) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        } catch (error: Exception) {
+            AstraListeningSession.failed("Unable to control voice service: ${error.message ?: "restricted by system"}")
         }
     }
 

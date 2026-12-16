@@ -55,6 +55,7 @@ class AstraSpeechRecognitionEngine(private val context: Context) {
             cancelInternal(SpeechCaptureResult.Cancelled)
             activeDeferred = deferred
             try {
+                @Suppress("KotlinConstantConditions")
                 val recognizer = if (!standardAvailable && Build.VERSION.SDK_INT >= 31) {
                     SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
                 } else {

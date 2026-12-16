@@ -13,7 +13,6 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.os.Build
 import android.os.IBinder
 import android.os.Process
 import androidx.core.app.NotificationCompat
@@ -163,6 +162,8 @@ class AstraListeningService : Service() {
                 if (serviceActive) {
                     sessionManager.cancelActiveTurn()
                     audioStateManager.dispatch(AudioLifecycleEvent.UserPaused)
+                } else {
+                    stopSelf()
                 }
                 return START_NOT_STICKY
             }
@@ -178,16 +179,28 @@ class AstraListeningService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_RELOAD_CONFIG -> {
-                syncPreferencesToSession()
-                wakeWordDetector?.updateSensitivity(voicePrefs.sensitivity)
+                if (serviceActive) {
+                    syncPreferencesToSession()
+                    wakeWordDetector?.updateSensitivity(voicePrefs.sensitivity)
+                } else {
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
             ACTION_CONFIRM_PENDING -> {
-                sessionManager.resolvePendingConfirmation(true)
+                if (serviceActive) {
+                    sessionManager.resolvePendingConfirmation(true)
+                } else {
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
             ACTION_CANCEL_PENDING -> {
-                sessionManager.resolvePendingConfirmation(false)
+                if (serviceActive) {
+                    sessionManager.resolvePendingConfirmation(false)
+                } else {
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
             else -> return startNewSession()
@@ -495,15 +508,11 @@ class AstraListeningService : Service() {
             PackageManager.PERMISSION_GRANTED
 
     private fun startForegroundCompat(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= 30) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        startForeground(
+            NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+        )
     }
 
     private fun updateNotification(phase: VoicePipelinePhase, detailText: String) {
@@ -548,7 +557,7 @@ class AstraListeningService : Service() {
             Intent(this, AstraListeningService::class.java).setAction(ACTION_PAUSE),
             flags,
         )
-        val resumePending = PendingIntent.getService(
+        val resumePending = PendingIntent.getForegroundService(
             this,
             13,
             Intent(this, AstraListeningService::class.java).setAction(ACTION_RESUME),

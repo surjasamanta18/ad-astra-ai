@@ -237,7 +237,7 @@ class AstraAudioStateManager(
 
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
-            if (Build.VERSION.SDK_INT < 29 || configs == null) return
+            if (configs == null) return
             val targetSession = recordingSessionId
             if (targetSession == AudioManager.ERROR) return
             val matching = configs.firstOrNull { it.clientAudioSessionId == targetSession } ?: return

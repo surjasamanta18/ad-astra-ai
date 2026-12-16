@@ -9,7 +9,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.astra.agent"
-        minSdk = 26
+        minSdk = 30
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
