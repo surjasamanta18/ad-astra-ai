@@ -132,6 +132,45 @@ class AIProviderTest {
     }
 
     @Test
+    fun defaultTimeoutsAllowSlowerMobileResponses() {
+        val config = OpenAICompatibleConfig("https://example.com/v1", "model", "key")
+        assertEquals(15_000, config.connectTimeoutMs)
+        assertEquals(45_000, config.readTimeoutMs)
+    }
+
+    @Test
+    fun transientFailuresAreRetryableButPermanentFailuresAreNot() {
+        listOf(
+            AIProviderFailureKind.TIMEOUT,
+            AIProviderFailureKind.NETWORK,
+            AIProviderFailureKind.QUOTA,
+            AIProviderFailureKind.SERVER
+        ).forEach { assertTrue(OpenAICompatibleProvider.isRetryable(it)) }
+
+        listOf(
+            AIProviderFailureKind.INVALID_ENDPOINT,
+            AIProviderFailureKind.AUTHENTICATION,
+            AIProviderFailureKind.PERMISSION,
+            AIProviderFailureKind.NOT_FOUND,
+            AIProviderFailureKind.INVALID_RESPONSE
+        ).forEach { assertTrue(!OpenAICompatibleProvider.isRetryable(it)) }
+    }
+
+    @Test
+    fun retryPolicyIsBoundedAndUsesBackoff() {
+        assertEquals(2, OpenAICompatibleProvider.MAX_ATTEMPTS)
+        assertEquals(800L, OpenAICompatibleProvider.retryDelayMs(1))
+        assertEquals(800L, OpenAICompatibleProvider.retryDelayMs(2))
+    }
+
+    @Test
+    fun requestTimeoutStatusIsClassifiedAsTransient() {
+        val error = OpenAICompatibleProvider.httpFailure(408)
+        assertEquals(AIProviderFailureKind.TIMEOUT, error.kind)
+        assertTrue(OpenAICompatibleProvider.isRetryable(error.kind))
+    }
+
+    @Test
     fun credentialsNeverEnterValidationMessages() {
         val endpoint = "https://example.com/v1?api_key=test-secret"
         val error = runCatching {
