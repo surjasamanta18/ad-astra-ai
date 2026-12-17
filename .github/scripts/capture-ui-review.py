@@ -91,11 +91,19 @@ def capture(name, expected=None, screenshot_first=False):
 
 adb("shell", "am", "force-stop", "com.astra.agent")
 adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
-# Capture the transient branded launch screen immediately. UI hierarchy dumps
-# can take longer than the splash's 2.2-second display window, so validate the
-# stable Home destination separately rather than racing the splash animation.
-capture("01-splash", screenshot_first=True)
-wait_for_text("Hi, I'm Ad Astra", timeout=20)
+# Capture the transient branded launch screen without invoking UIAutomator.
+# A hierarchy dump can take tens of seconds on a cold API 30 emulator and would
+# miss the short splash window as well as consume the Home-screen wait budget.
+splash = run(["adb", "exec-out", "screencap", "-p"], True)
+with open(os.path.join(OUT, "01-splash.png"), "wb") as f:
+    f.write(splash)
+print("Captured screenshot: 01-splash")
+print("UI_REVIEW_PASS 01-splash: transient launch screen captured immediately")
+
+# Cold emulator startup and first Compose composition can be slow. Give the
+# stable Home destination a generous deadline; each hierarchy read is itself
+# a blocking adb operation and may take several seconds on a loaded emulator.
+wait_for_text("Hi, I'm Ad Astra", timeout=90)
 capture("02-home", "Hi, I'm Ad Astra")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
 tap_text("Tasks", exact=True); capture("04-tasks", "Tasks")
