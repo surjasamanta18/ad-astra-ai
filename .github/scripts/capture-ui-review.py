@@ -41,7 +41,7 @@ def dump():
         f"uiautomator={last_output.strip()!r}; cat={raw[:240]!r}"
     )
 
-def tap_text(target, exact=False, timeout=12):
+def tap_text(target, exact=False, timeout=45):
     deadline = time.time() + timeout
     # Settings is a vertically scrolling screen. A destination card may be
     # below the viewport, so first return to the top and then scan downward.
