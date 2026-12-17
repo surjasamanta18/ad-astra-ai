@@ -43,6 +43,11 @@ def dump():
 
 def tap_text(target, exact=False, timeout=12):
     deadline = time.time() + timeout
+    # Settings is a vertically scrolling screen. A destination card may be
+    # below the viewport, so first return to the top and then scan downward.
+    # Existing visible controls are still tapped immediately without scrolling.
+    reset_scroll = False
+    scanned = 0
     while time.time() < deadline:
         root = dump()
         for node in root.iter("node"):
@@ -57,8 +62,17 @@ def tap_text(target, exact=False, timeout=12):
                 adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
                 time.sleep(1.1)
                 return
+        if not reset_scroll:
+            for _ in range(6):
+                adb("shell", "input", "swipe", "540", "500", "540", "1500", "250")
+            reset_scroll = True
+        elif scanned < 8:
+            adb("shell", "input", "swipe", "540", "1500", "540", "500", "300")
+            scanned += 1
+        else:
+            break
         time.sleep(.35)
-    raise RuntimeError("Could not find clickable UI text: " + target)
+    raise RuntimeError("Could not find UI text after scrolling: " + target)
 
 def wait_for_text(expected, timeout=12):
     deadline = time.time() + timeout
