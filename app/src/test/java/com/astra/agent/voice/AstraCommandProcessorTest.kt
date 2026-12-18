@@ -20,6 +20,7 @@ private class FakeVoiceCommandOperations : VoiceCommandOperations {
         return when (val action = request.action) {
             is AgentAction.CreateLocalTask -> "Saved task: ${action.title}"
             is AgentAction.OpenWebPage -> "Opened ${action.url}"
+            is AgentAction.LaunchApp -> "Opening ${action.appName}"
             is AgentAction.ClickVisibleLabel -> "Clicked ${action.label}"
             is AgentAction.ScrollWindow -> "Scrolled"
         }
@@ -38,6 +39,28 @@ private class FakeVoiceCommandOperations : VoiceCommandOperations {
 }
 
 class AstraCommandProcessorTest {
+    @Test
+    fun englishAndHindiLaunchAppCommandsBecomeBoundedLocalActions() {
+        val english = VoiceCommandParser.parse("open YouTube")
+        val explicit = VoiceCommandParser.parse("launch app WhatsApp")
+        val hindi = VoiceCommandParser.parse("ऐप खोलो Chrome")
+
+        assertTrue(english is VoiceCommandIntent.ValidatedAction)
+        assertEquals("YouTube", (english as VoiceCommandIntent.ValidatedAction).request.let {
+            (it.action as AgentAction.LaunchApp).appName
+        })
+        assertTrue(explicit is VoiceCommandIntent.ValidatedAction)
+        assertEquals("WhatsApp", ((explicit as VoiceCommandIntent.ValidatedAction).request.action as AgentAction.LaunchApp).appName)
+        assertTrue(hindi is VoiceCommandIntent.ValidatedAction)
+        assertEquals("Chrome", ((hindi as VoiceCommandIntent.ValidatedAction).request.action as AgentAction.LaunchApp).appName)
+    }
+
+    @Test
+    fun appLaunchCommandRejectsEmptyAndOverlongNames() {
+        assertTrue(VoiceCommandParser.parse("open app ").let { it is VoiceCommandIntent.InvalidCommand })
+        assertTrue(VoiceCommandParser.parse("open " + "x".repeat(81)).let { it is VoiceCommandIntent.InvalidCommand })
+    }
+
     @Test
     fun englishAndHindiTaskCreationExecuteLocallyWithoutExternalConfirmation() = runBlocking {
         val ops = FakeVoiceCommandOperations()
