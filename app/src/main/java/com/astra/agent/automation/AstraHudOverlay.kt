@@ -246,7 +246,7 @@ internal class AstraHudOverlay(
     suspend fun stepAsideFor(visual: AstraInputVisual) {
         val bounds = currentBounds() ?: return
         if (mode == HudMode.BANNER) return
-        val pad = dp(14).roundToInt()
+        val pad = dp(14)
         val expanded = Rect(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad)
         val conflict =
             when (visual) {
@@ -271,9 +271,9 @@ internal class AstraHudOverlay(
             render()
         }
         val screenH = screenHeight()
-        val topBound = statusBarHeight() + dp(8).roundToInt()
-        val bottomBound = screenH - navBarHeight() - dp(8).roundToInt()
-        val hudHeight = (root?.measuredHeight?.takeIf { it > 0 } ?: dp(52).roundToInt())
+        val topBound = statusBarHeight() + dp(8)
+        val bottomBound = screenH - navBarHeight() - dp(8)
+        val hudHeight = (root?.measuredHeight?.takeIf { it > 0 } ?: dp(52))
         val targetMinY =
             when (visual) {
                 is AstraInputVisual.Tap -> visual.at.y.roundToInt()
@@ -282,7 +282,7 @@ internal class AstraHudOverlay(
             }
         val targetMaxY =
             when (visual) {
-                is AstraInputVisual.Tap -> visual.at.y
+                is AstraInputVisual.Tap -> visual.at.y.roundToInt()
                 is AstraInputVisual.Swipe -> maxOf(visual.start.y, visual.end.y).roundToInt()
                 is AstraInputVisual.Pinch -> maxOf(visual.startA.y, visual.endA.y, visual.startB.y, visual.endB.y).roundToInt()
             }
