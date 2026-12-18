@@ -33,7 +33,9 @@ internal class AstraScreenFrame private constructor(
          * budget, and normalizes hardware bitmaps to ARGB_8888 when necessary.
          */
         fun scaled(source: Bitmap): AstraScreenFrame {
-            val target = AstraFrameSizing.calculate(source.width, source.height)
+            val originalWidth = source.width
+            val originalHeight = source.height
+            val target = AstraFrameSizing.calculate(originalWidth, originalHeight)
             var resized = if (target.width == source.width && target.height == source.height) {
                 source
             } else {
@@ -44,7 +46,7 @@ internal class AstraScreenFrame private constructor(
                 resized = hardware.copy(Bitmap.Config.ARGB_8888, false)
                 hardware.recycle()
             }
-            return AstraScreenFrame(resized, source.width, source.height)
+            return AstraScreenFrame(resized, originalWidth, originalHeight)
         }
     }
 }
