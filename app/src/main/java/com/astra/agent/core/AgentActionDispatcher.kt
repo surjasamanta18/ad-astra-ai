@@ -41,11 +41,11 @@ class AgentActionDispatcher(
                 info.loadLabel(context.packageManager).toString().trim()
                     .equals(requestedName.trim(), ignoreCase = true)
             }
-        if (matches.isEmpty()) return "I couldn't find an installed app named \\"$requestedName\\"."
-        if (matches.size > 1) return "More than one app is named \\"$requestedName\\". Please use a more specific app name."
+        if (matches.isEmpty()) return "I couldn't find an installed app named \"$requestedName\"."
+        if (matches.size > 1) return "More than one app is named \"$requestedName\". Please use a more specific app name."
         val packageName = matches.single().activityInfo.packageName
         val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return "The app \\"$requestedName\\" does not provide a launch screen."
+            ?: return "The app \"$requestedName\" does not provide a launch screen."
         return runCatching {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launchIntent)
