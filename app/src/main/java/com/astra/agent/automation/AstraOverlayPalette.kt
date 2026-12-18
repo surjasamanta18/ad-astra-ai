@@ -23,6 +23,9 @@ internal object AstraOverlayPalette {
     const val ORANGE = 0xFFFF873E.toInt()
     const val STOP = 0xFFD63A3A.toInt()
     const val ERROR = 0xFFFF8C8C.toInt()
+    const val FEEDBACK_RING = 0xFF4D9BFF.toInt()
+    const val FEEDBACK_HALO = 0xB3FFFFFF.toInt()
+    const val FEEDBACK_DOT = 0xFFFF702D.toInt()
 
     val INK_COLORS = mapOf(
         "primary" to BLUE,
@@ -39,4 +42,7 @@ internal object AstraOverlayPalette {
         "black" to Color.BLACK,
         "gray" to Color.GRAY,
     )
+
+    // Same alias used by Freefall's ink renderer.
+    val INK_PALETTE = INK_COLORS
 }
