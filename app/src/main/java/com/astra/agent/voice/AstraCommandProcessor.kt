@@ -192,6 +192,16 @@ object VoiceCommandParser {
             }
         }
 
+        // Reject malformed or non-HTTPS URL-opening requests before the generic app-name parser.
+        if (normalized == "open app" || normalized == "launch app" ||
+            normalized == "open" || normalized == "launch" ||
+            normalized == "ऐप खोलो" || normalized == "ऐप लॉन्च करो") {
+            return VoiceCommandIntent.InvalidCommand("Say an installed app name, for example: open YouTube.")
+        }
+        if (normalized.startsWith("open http://") || normalized.startsWith("खोलो http://")) {
+            return VoiceCommandIntent.InvalidCommand("Only valid HTTPS links are supported.")
+        }
+
         if (normalized.startsWith("open https://") || normalized.startsWith("खोलो https://")) {
             val url = trimmed.substringAfter(" ").trim()
             return try {
@@ -207,8 +217,10 @@ object VoiceCommandParser {
 
         extractAfterPrefix(trimmed, launchAppPrefixes)?.let { rawAppName ->
             val appName = rawAppName.trim()
-            if (appName.startsWith("https://", ignoreCase = true) || appName.isBlank()) {
-                return VoiceCommandIntent.InvalidCommand("Say an installed app name, for example: open YouTube.")
+            if (appName.startsWith("http://", ignoreCase = true) ||
+                appName.startsWith("https://", ignoreCase = true) ||
+                appName.isBlank() || appName.length > 80) {
+                return VoiceCommandIntent.InvalidCommand("Say an installed app name of 1 to 80 characters, for example: open YouTube.")
             }
             return try {
                 val action = AgentAction.LaunchApp(appName)
