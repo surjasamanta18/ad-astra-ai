@@ -2966,6 +2966,8 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
         android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.split(':')?.any { it.equals(serviceName, ignoreCase = true) } == true
     }.getOrDefault(false)
+    // Overlay access is optional and is requested only after the user taps its settings row.
+    val overlayGranted = android.provider.Settings.canDrawOverlays(context)
 
     AstraGlassBackdrop {
         Column(
@@ -3063,6 +3065,23 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
                         actionLabel = "Manage Accessibility permission",
                         onClick = {
                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                    )
+                    HorizontalDivider(color = Color(0xFF8EC7FF).copy(alpha = 0.14f))
+                    GlassPermissionItem(
+                        icon = Icons.Default.Layers,
+                        title = "Floating HUD & Drawing Overlay",
+                        subtitle = "Optional access for Ad Astra's floating controls and on-screen annotations",
+                        statusText = if (overlayGranted) "Granted" else "Off",
+                        isGranted = overlayGranted,
+                        actionLabel = if (overlayGranted) "Manage overlay access" else "Enable overlay access",
+                        onClick = {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + context.packageName)
+                                )
+                            )
                         }
                     )
                     HorizontalDivider(color = Color(0xFF8EC7FF).copy(alpha = 0.14f))
