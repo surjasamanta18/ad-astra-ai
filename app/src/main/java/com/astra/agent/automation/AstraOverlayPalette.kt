@@ -23,6 +23,12 @@ internal object AstraOverlayPalette {
     const val ORANGE = 0xFFFF873E.toInt()
     const val STOP = 0xFFD63A3A.toInt()
     const val ERROR = 0xFFFF8C8C.toInt()
+    const val ERROR_BORDER = ERROR
+    const val AMBER = 0xFFF2A33A.toInt()
+    const val REPLY = 0xFFDCE8F8.toInt()
+    const val TOGGLE_ON_FILL = 0xFF14325C.toInt()
+    const val TOGGLE_ON_BORDER = 0xFF2B5FA6.toInt()
+    const val TOGGLE_ON_TEXT = 0xFF9CCBFF.toInt()
     const val FEEDBACK_RING = 0xFF4D9BFF.toInt()
     const val FEEDBACK_HALO = 0xB3FFFFFF.toInt()
     const val FEEDBACK_DOT = 0xFFFF702D.toInt()
