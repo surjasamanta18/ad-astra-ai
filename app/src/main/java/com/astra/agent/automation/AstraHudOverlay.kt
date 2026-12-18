@@ -251,16 +251,16 @@ internal class AstraHudOverlay(
         val conflict =
             when (visual) {
                 is AstraInputVisual.Tap -> {
-                    expanded.contains(visual.at.x, visual.at.y)
+                    expanded.contains(visual.at.x.roundToInt(), visual.at.y.roundToInt())
                 }
 
                 is AstraInputVisual.Swipe -> {
-                    segmentIntersectsRect(visual.start.x, visual.start.y, visual.end.x, visual.end.y, expanded)
+                    segmentIntersectsRect(visual.start.x.roundToInt(), visual.start.y.roundToInt(), visual.end.x.roundToInt(), visual.end.y.roundToInt(), expanded)
                 }
 
                 is AstraInputVisual.Pinch -> {
-                    segmentIntersectsRect(visual.startA.x, visual.startA.y, visual.endA.x, visual.endA.y, expanded) ||
-                        segmentIntersectsRect(visual.startB.x, visual.startB.y, visual.endB.x, visual.endB.y, expanded)
+                    segmentIntersectsRect(visual.startA.x.roundToInt(), visual.startA.y.roundToInt(), visual.endA.x.roundToInt(), visual.endA.y.roundToInt(), expanded) ||
+                        segmentIntersectsRect(visual.startB.x.roundToInt(), visual.startB.y.roundToInt(), visual.endB.x.roundToInt(), visual.endB.y.roundToInt(), expanded)
                 }
             }
         if (!conflict) return
