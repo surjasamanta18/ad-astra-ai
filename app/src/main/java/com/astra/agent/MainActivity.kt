@@ -3227,41 +3227,47 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     }
 
     pending?.let { action ->
+        val request = if (action == "click") {
+            com.astra.agent.core.ActionRequest(
+                com.astra.agent.core.AgentAction.ClickVisibleLabel(label.trim()),
+                "User-requested visible-label click",
+                true
+            )
+        } else {
+            com.astra.agent.core.ActionRequest(
+                com.astra.agent.core.AgentAction.ScrollWindow(action == "scroll-forward"),
+                "User-requested scroll",
+                true
+            )
+        }
+        val preview = com.astra.agent.core.BoundedActionController.preview(request)
         AlertDialog(
             onDismissRequest = { if (!busy) pending = null },
             containerColor = Color(0xFF0E1F42),
             titleContentColor = Color.White,
             textContentColor = Color(0xFFDCE9FF),
-            title = { Text("Confirm Android action", fontWeight = FontWeight.SemiBold) },
+            title = { Text(preview.title, fontWeight = FontWeight.SemiBold) },
             text = {
-                Text(
-                    if (action == "click") {
-                        "Click the visible label: \"$label\"? Review the screen yourself before confirming."
-                    } else if (action == "scroll-forward") {
-                        "Scroll the active screen down?"
-                    } else {
-                        "Scroll the active screen up?"
-                    }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(preview.description)
+                    Text(
+                        "${preview.riskLabel} · Review the active screen before confirming.",
+                        color = Color(0xFF9BD8FF),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Nothing happens until you tap Confirm action. Cancel leaves the screen unchanged.",
+                        color = Color(0xFFA7BEE0),
+                        fontSize = 12.sp
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
                     enabled = !busy,
                     onClick = {
                         busy = true
-                        val request = if (action == "click") {
-                            com.astra.agent.core.ActionRequest(
-                                com.astra.agent.core.AgentAction.ClickVisibleLabel(label.trim()),
-                                "User-requested visible-label click",
-                                true
-                            )
-                        } else {
-                            com.astra.agent.core.ActionRequest(
-                                com.astra.agent.core.AgentAction.ScrollWindow(action == "scroll-forward"),
-                                "User-requested scroll",
-                                true
-                            )
-                        }
                         scope.launch {
                             try {
                                 result = com.astra.agent.core.AgentActionDispatcher(context, repo).dispatch(request, true)
