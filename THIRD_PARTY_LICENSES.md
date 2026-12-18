@@ -1,11 +1,14 @@
 # Third-party notices
 
-## Freefall Android screen-frame sizing adaptation
+## Freefall Android adaptations
 
-The frame-sizing and bitmap-ownership approach in
-`app/src/main/java/com/astra/agent/automation/AstraScreenFrame.kt`
-is adapted from `ScreenFrame.kt` in
+The screen-frame sizing and bitmap-ownership approach, click-through ink renderer,
+floating HUD layout and interactions, HUD mark renderer, overlay palette, and
+related data models in `app/src/main/java/com/astra/agent/automation/` are adapted
+from the corresponding Android implementations in
 https://github.com/colonelpanic8/freefall
+
+Upstream project: https://github.com/colonelpanic8/freefall
 
 Copyright (c) 2026 Ivan Malison
 
