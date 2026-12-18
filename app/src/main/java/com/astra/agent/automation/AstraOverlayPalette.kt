@@ -1,6 +1,8 @@
 package com.astra.agent.automation
 
 import android.graphics.Color
+import android.content.Context
+import android.provider.Settings
 
 /**
  * Ad Astra adaptation of the overlay palette from Freefall Android.
@@ -52,3 +54,6 @@ internal object AstraOverlayPalette {
     // Same alias used by Freefall's ink renderer.
     val INK_PALETTE = INK_COLORS
 }
+
+/** Overlay access is checked only when a user-invoked overlay is about to open. */
+internal fun overlayPermissionGranted(context: Context): Boolean = Settings.canDrawOverlays(context)
