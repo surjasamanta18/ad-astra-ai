@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-test-and-publish:
@@ -12,6 +12,16 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Verify source branch and commit
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/ui-v2"
+          CHECKED_OUT_SHA="$(git rev-parse HEAD)"
+          test "$CHECKED_OUT_SHA" = "$GITHUB_SHA"
+          echo "Source branch: ui-v2" >> "$GITHUB_STEP_SUMMARY"
+          echo "Source commit: \`$CHECKED_OUT_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          printf 'source_branch=ui-v2\nsource_commit=%s\n' "$CHECKED_OUT_SHA" > build-provenance.txt
+          echo "SOURCE_COMMIT=$CHECKED_OUT_SHA" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -22,6 +32,8 @@ jobs:
           sdkmanager "platforms;android-35"
           sdkmanager "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Run Android lint
+        run: ./gradlew lintDebug
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
       - name: Build debug APK
@@ -81,13 +93,34 @@ jobs:
           script: |
             bash .github/scripts/install-api30.sh
             python3 .github/scripts/capture-ui-review.py
-      - name: Publish private prerelease with the tested APK
+      - name: Upload Android 11 emulator screenshots and UI hierarchies
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-11-ui-review-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            ui-review/
+            package-install.txt
+            package-manager*.log
+            package-dumpsys.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Publish validated APK artifact
+        id: apk-artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ad-astra-debug-apk-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            build-provenance.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Report APK artifact and source commit
         env:
-          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_URL: ${{ steps.apk-artifact.outputs.artifact-url }}
         run: |
-          set -euo pipefail
-          TAG="ad-astra-debug-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
-            --title "Ad Astra AI debug build ${GITHUB_RUN_NUMBER}" \
-            --notes "Automated debug APK. Unit tests, APK/signature checks, and Android 11 emulator UI smoke test passed. Source commit: ${GITHUB_SHA}." \
-            --prerelease
+          {
+            echo "## Published Android 11 debug APK"
+            echo "Download artifact: [ad-astra-debug-apk-${GITHUB_RUN_NUMBER}-${SOURCE_COMMIT}](${ARTIFACT_URL})"
+            echo "Source commit: \`${SOURCE_COMMIT}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

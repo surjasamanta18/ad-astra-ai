@@ -41,24 +41,62 @@ def dump():
         f"uiautomator={last_output.strip()!r}; cat={raw[:240]!r}"
     )
 
-def tap_text(target, exact=False, timeout=12):
+def node_bounds(node):
+    bounds = node.attrib.get("bounds", "")
+    if not bounds:
+        return None
+    left_top, right_bottom = bounds[1:-1].split("][")
+    x1, y1 = map(int, left_top.split(","))
+    x2, y2 = map(int, right_bottom.split(","))
+    return x1, y1, x2, y2
+
+def scrollable_bounds(root):
+    scrollables = []
+    for node in root.iter("node"):
+        bounds = node_bounds(node)
+        if node.attrib.get("scrollable") == "true" and bounds:
+            x1, y1, x2, y2 = bounds
+            scrollables.append(((x2 - x1) * (y2 - y1), bounds))
+    return max(scrollables, default=(0, None))[1]
+
+def swipe_scroll(bounds, toward_top):
+    x1, y1, x2, y2 = bounds
+    center_x = (x1 + x2) // 2
+    height = y2 - y1
+    if toward_top:
+        start_y, end_y = y1 + height // 4, y1 + 3 * height // 4
+    else:
+        start_y, end_y = y1 + 3 * height // 4, y1 + height // 4
+    adb("shell", "input", "swipe", str(center_x), str(start_y), str(center_x), str(end_y), "250")
+
+def tap_text(target, exact=False, timeout=45):
     deadline = time.time() + timeout
+    reset_scroll = False
+    scanned = 0
     while time.time() < deadline:
         root = dump()
         for node in root.iter("node"):
             text = node.attrib.get("text", "")
             desc = node.attrib.get("content-desc", "")
             match = (text == target or desc == target) if exact else (target in text or target in desc)
-            if match and node.attrib.get("bounds"):
-                bounds = node.attrib["bounds"]
-                left_top, right_bottom = bounds[1:-1].split("][")
-                x1, y1 = map(int, left_top.split(","))
-                x2, y2 = map(int, right_bottom.split(","))
+            bounds = node_bounds(node)
+            if match and bounds:
+                x1, y1, x2, y2 = bounds
                 adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
-                time.sleep(1.1)
                 return
-        time.sleep(.35)
-    raise RuntimeError("Could not find clickable UI text: " + target)
+        bounds = scrollable_bounds(root)
+        if bounds is None:
+            break
+        if not reset_scroll:
+            for _ in range(6):
+                swipe_scroll(bounds, toward_top=True)
+            reset_scroll = True
+        elif scanned < 8:
+            swipe_scroll(bounds, toward_top=False)
+            scanned += 1
+        else:
+            break
+    raise RuntimeError("Could not find UI text after scrolling: " + target)
 
 def wait_for_text(expected, timeout=12):
     deadline = time.time() + timeout
@@ -71,6 +109,8 @@ def wait_for_text(expected, timeout=12):
     raise RuntimeError("Timed out waiting for UI text: " + expected)
 
 def capture(name, expected=None, screenshot_first=False):
+    if expected:
+        wait_for_text(expected, timeout=30)
     # Splash screens are transient: capture pixels before the comparatively
     # slow uiautomator hierarchy dump can outlast the splash animation.
     screenshot = run(["adb", "exec-out", "screencap", "-p"], True) if screenshot_first else None
@@ -91,27 +131,38 @@ def capture(name, expected=None, screenshot_first=False):
 
 adb("shell", "am", "force-stop", "com.astra.agent")
 adb("shell", "am", "start", "-n", "com.astra.agent/.MainActivity")
-# Capture the transient branded launch screen immediately. UI hierarchy dumps
-# can take longer than the splash's 2.2-second display window, so validate the
-# stable Home destination separately rather than racing the splash animation.
-capture("01-splash", screenshot_first=True)
-wait_for_text("Good Morning!", timeout=20)
-capture("02-home", "Good Morning!")
+# Capture the transient branded launch screen without invoking UIAutomator.
+# A hierarchy dump can take tens of seconds on a cold API 30 emulator and would
+# miss the short splash window as well as consume the Home-screen wait budget.
+splash = run(["adb", "exec-out", "screencap", "-p"], True)
+with open(os.path.join(OUT, "01-splash.png"), "wb") as f:
+    f.write(splash)
+print("Captured screenshot: 01-splash")
+print("UI_REVIEW_PASS 01-splash: transient launch screen captured immediately")
+
+# Cold emulator startup and first Compose composition can be slow. Give the
+# stable Home destination a generous deadline; each hierarchy read is itself
+# a blocking adb operation and may take several seconds on a loaded emulator.
+wait_for_text("Hi, I'm Ad Astra", timeout=90)
+capture("02-home", "Hi, I'm Ad Astra")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
-tap_text("Tasks", exact=True); capture("04-tasks", "Tasks")
-tap_text("Settings", exact=True); capture("05-settings", "Settings")
+tap_text("Tasks", exact=True); capture("04-tasks", "My Tasks")
+tap_text("Settings", exact=True); capture("05-settings", "Personalize your Ad Astra experience.")
 tap_text("Activity & History"); capture("06-activity", "Activity & History")
-tap_text("Back", exact=True)
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait_for_text("Personalize your Ad Astra experience.")
 tap_text("Memory"); capture("07-memory", "Memory")
 tap_text("Back", exact=True)
 tap_text("Tools & Permissions"); capture("08-tools", "Tools & Permissions")
 tap_text("Back", exact=True)
 tap_text("AI Provider & API Key"); capture("09-provider", "AI Provider & API Key")
 tap_text("Back", exact=True)
-tap_text("Home", exact=True); time.sleep(.5)
-adb("shell", "pm", "grant", "com.astra.agent", "android.permission.RECORD_AUDIO")
-tap_text("Ready to help you")
-# Capture the Listening destination in its safe, microphone-off state.
-# The test must never start a live microphone session automatically.
-capture("10-listening", "Voice session is off")
+tap_text("Home", exact=True)
+tap_text("Settings", exact=True)
+wait_for_text("Personalize your Ad Astra experience.")
+tap_text("Voice console", exact=True)
+# Keep the voice console in its safe, microphone-off state.
+capture("10-listening", "Background voice is off")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait_for_text("Personalize your Ad Astra experience.")
 print("UI_REVIEW_COMPLETE screens=10")
