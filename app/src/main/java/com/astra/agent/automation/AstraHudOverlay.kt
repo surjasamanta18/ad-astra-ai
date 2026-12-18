@@ -327,7 +327,7 @@ internal class AstraHudOverlay(
                     PixelFormat.TRANSLUCENT,
                 ).apply {
                     gravity = Gravity.TOP or Gravity.START
-                    title = "Freefall controls"
+                    title = "Ad Astra controls"
                     alpha = 1.0f
                     windowAnimations = 0
                     if (Build.VERSION.SDK_INT >= 30) {
@@ -471,7 +471,7 @@ internal class AstraHudOverlay(
         row.addView(status, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // Stop button: short tap ends session, drag moves pill, NO long-press controls override.
-        val stop = StopCircleButton(windowContext).apply { contentDescription = "End Freefall" }
+        val stop = StopCircleButton(windowContext).apply { contentDescription = "End Ad Astra" }
         attachDrag(stop, onLongPress = null) { actions.onEndSession() }
         row.addView(stop, LinearLayout.LayoutParams(dp(36), dp(36)))
         wrapper.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)))
@@ -707,7 +707,7 @@ internal class AstraHudOverlay(
         // 3. Toggle rows with 1dp dividers
         card.addView(dividerView(innerWidth))
         card.addView(
-            buildSwitchRow("Show Skydive's taps", current.tapFeedback, innerWidth) { next ->
+            buildSwitchRow("Show Ad Astra's taps", current.tapFeedback, innerWidth) { next ->
                 actions.onSetTapFeedback(next)
                 render()
                 scheduleAutoCollapse()
@@ -752,7 +752,7 @@ internal class AstraHudOverlay(
         restRow.addView(restPicker, LinearLayout.LayoutParams(dp(132), LinearLayout.LayoutParams.WRAP_CONTENT))
         card.addView(restRow, LinearLayout.LayoutParams(innerWidth, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        // 4. All settings in Freefall button
+        // 4. All settings in Ad Astra button
         card.addView(dividerView(innerWidth))
         val allSettings =
             TextView(windowContext).apply {
@@ -889,7 +889,7 @@ internal class AstraHudOverlay(
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(8) },
         )
         row.addView(
-            cardButton("Open Freefall", AstraOverlayPalette.TOGGLE_ON_FILL, AstraOverlayPalette.TOGGLE_ON_BORDER, AstraOverlayPalette.TOGGLE_ON_TEXT) {
+            cardButton("Open Ad Astra", AstraOverlayPalette.TOGGLE_ON_FILL, AstraOverlayPalette.TOGGLE_ON_BORDER, AstraOverlayPalette.TOGGLE_ON_TEXT) {
                 close()
                 actions.onOpenApp()
             },
@@ -1145,7 +1145,7 @@ internal class AstraHudOverlay(
     private fun copyReply() {
         val text = replyText?.takeIf { it.isNotBlank() } ?: return
         val clipboard = windowContext.getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText("Freefall reply", text))
+        clipboard.setPrimaryClip(ClipData.newPlainText("Ad Astra reply", text))
         Toast.makeText(windowContext, "Copied reply", Toast.LENGTH_SHORT).show()
     }
 
