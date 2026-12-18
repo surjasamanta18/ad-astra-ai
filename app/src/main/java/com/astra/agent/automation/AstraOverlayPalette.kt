@@ -9,7 +9,7 @@ import android.provider.Settings
  * Upstream: https://github.com/colonelpanic8/freefall
  * Copyright (c) 2026 Ivan Malison; MIT License.
  *
- * The Skydive-specific overlay implementation is intentionally not included here.
+ * Shared by Ad Astra's adapted floating HUD and click-through ink renderer.
  */
 internal object AstraOverlayPalette {
     const val SURFACE = 0xFF0B1626.toInt()
