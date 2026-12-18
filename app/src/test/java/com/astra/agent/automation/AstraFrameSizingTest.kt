@@ -17,7 +17,7 @@ class AstraFrameSizingTest {
 
     @Test fun boundsPortraitFramesWithoutExceedingPixelBudget() {
         val size = AstraFrameSizing.calculate(1080, 2400)
-        assertEquals(720, size.width)
+        assertEquals(576, size.width)
         assertEquals(1280, size.height)
         assert(size.width.toLong() * size.height <= 1280L * 720L)
     }
