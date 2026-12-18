@@ -245,7 +245,7 @@ fun AIProviderSettings() {
                     try {
                         val key = if (apiKey.isNotBlank()) apiKey.trim() else store.read(PROVIDER_ID).orEmpty()
                         val provider = OpenAICompatibleProvider(OpenAICompatibleConfig(endpoint.trim(), model.trim(), key))
-                        provider.complete(AICompletionRequest(model.trim(), listOf(AIMessage("user", "Reply with the word connected.")), maxTokens = 30))
+                        provider.complete(AICompletionRequest(model.trim(), listOf(AIMessage("user", "Reply with the word connected.")), maxTokens = 512))
                         status = "Connection successful — ready to use."
                         success = true
                     } catch (e: AIProviderException) {
@@ -258,7 +258,7 @@ fun AIProviderSettings() {
                             AIProviderFailureKind.TIMEOUT -> "Network timeout. Try again."
                             AIProviderFailureKind.NETWORK -> "Network failure. Check internet access."
                             AIProviderFailureKind.SERVER -> "Provider server error. Try later."
-                            AIProviderFailureKind.INVALID_RESPONSE -> "Invalid provider response."
+                            AIProviderFailureKind.INVALID_RESPONSE -> "Provider response error: " + (e.message ?: "Invalid provider response.")
                         }
                     } catch (_: Exception) {
                         status = "Connection failed. Check configuration and network."
