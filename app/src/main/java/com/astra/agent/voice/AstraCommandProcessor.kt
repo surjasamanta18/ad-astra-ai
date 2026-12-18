@@ -73,6 +73,16 @@ object VoiceCommandParser {
         "दबाओ ",
     )
 
+    private val launchAppPrefixes = listOf(
+        "open app ",
+        "launch app ",
+        "open ",
+        "launch ",
+        "ऐप खोलो ",
+        "खोलो ",
+        "ऐप लॉन्च करो ",
+    )
+
     private val stopPhrases = setOf(
         "stop listening",
         "turn off microphone",
@@ -192,6 +202,22 @@ object VoiceCommandParser {
                 )
             } catch (e: IllegalArgumentException) {
                 VoiceCommandIntent.InvalidCommand(e.message ?: "Only valid HTTPS links are supported.")
+            }
+        }
+
+        extractAfterPrefix(trimmed, launchAppPrefixes)?.let { rawAppName ->
+            val appName = rawAppName.trim()
+            if (appName.startsWith("https://", ignoreCase = true) || appName.isBlank()) {
+                return VoiceCommandIntent.InvalidCommand("Say an installed app name, for example: open YouTube.")
+            }
+            return try {
+                val action = AgentAction.LaunchApp(appName)
+                val risk = AgentActionPolicy.validate(action)
+                VoiceCommandIntent.ValidatedAction(
+                    ActionRequest(action, "Launch installed app: $appName", AgentActionPolicy.confirmationRequired(risk)),
+                )
+            } catch (e: IllegalArgumentException) {
+                VoiceCommandIntent.InvalidCommand(e.message ?: "App name is invalid.")
             }
         }
 
