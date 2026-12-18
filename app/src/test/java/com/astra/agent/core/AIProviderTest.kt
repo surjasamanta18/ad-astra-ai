@@ -170,6 +170,29 @@ class AIProviderTest {
         assertTrue(OpenAICompatibleProvider.isRetryable(error.kind))
     }
 
+
+    @Test
+    fun requestRejectionIncludesSafeProviderDetail() {
+        val error = OpenAICompatibleProvider.httpFailure(
+            400,
+            """{"error":{"message":"Unsupported parameter max_tokens; key=test-secret"}}""",
+            "test-secret"
+        )
+        assertEquals(AIProviderFailureKind.INVALID_RESPONSE, error.kind)
+        assertTrue(error.message.orEmpty().contains("Unsupported parameter"))
+        assertTrue(!error.message.orEmpty().contains("test-secret"))
+    }
+
+    @Test
+    fun groqQuotaFailureKeepsUsefulSafeDetail() {
+        val error = OpenAICompatibleProvider.httpFailure(
+            429,
+            """{"error":{"message":"Rate limit reached"}}"""
+        )
+        assertEquals(AIProviderFailureKind.QUOTA, error.kind)
+        assertTrue(error.message.orEmpty().contains("Rate limit reached"))
+    }
+
     @Test
     fun credentialsNeverEnterValidationMessages() {
         val endpoint = "https://example.com/v1?api_key=test-secret"

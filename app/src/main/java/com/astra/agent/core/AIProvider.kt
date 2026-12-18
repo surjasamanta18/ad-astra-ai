@@ -147,14 +147,31 @@ class OpenAICompatibleProvider(private val config: OpenAICompatibleConfig) : AIP
             AIProviderFailureKind.QUOTA, AIProviderFailureKind.SERVER
         )
         internal fun retryDelayMs(failedAttempt: Int): Long = 800L
-        fun httpFailure(status: Int): AIProviderException = when (status) {
-            401 -> AIProviderException(AIProviderFailureKind.AUTHENTICATION, "Authentication failed. Check the API key.")
-            403 -> AIProviderException(AIProviderFailureKind.PERMISSION, "Provider denied the request. Check key permissions.")
-            404 -> AIProviderException(AIProviderFailureKind.NOT_FOUND, "Endpoint or model not found.")
-            408 -> AIProviderException(AIProviderFailureKind.TIMEOUT, "Provider request timed out (HTTP 408).")
-            429 -> AIProviderException(AIProviderFailureKind.QUOTA, "Quota or rate limit reached (HTTP 429).")
-            in 500..599 -> AIProviderException(AIProviderFailureKind.SERVER, "Provider server error (HTTP $status).")
-            else -> AIProviderException(AIProviderFailureKind.INVALID_RESPONSE, "Provider returned HTTP $status.")
+        private fun safeProviderDetail(responseBody: String, apiKey: String): String {
+            val detail = runCatching {
+                JSONObject(responseBody).optJSONObject("error")?.optString("message").orEmpty()
+            }.getOrDefault("")
+            val redacted = if (apiKey.isNotBlank()) detail.replace(apiKey, "[redacted]") else detail
+            return redacted.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(240)
+        }
+
+        fun httpFailure(
+            status: Int,
+            responseBody: String = "",
+            apiKey: String = ""
+        ): AIProviderException {
+            val detail = safeProviderDetail(responseBody, apiKey)
+            val suffix = if (detail.isBlank()) "" else ": $detail"
+            return when (status) {
+                401 -> AIProviderException(AIProviderFailureKind.AUTHENTICATION, "Authentication failed. Check the API key.")
+                403 -> AIProviderException(AIProviderFailureKind.PERMISSION, "Provider denied the request. Check key permissions.")
+                404 -> AIProviderException(AIProviderFailureKind.NOT_FOUND, "Endpoint or model not found.")
+                408 -> AIProviderException(AIProviderFailureKind.TIMEOUT, "Provider request timed out (HTTP 408)$suffix")
+                429 -> AIProviderException(AIProviderFailureKind.QUOTA, "Quota or rate limit reached (HTTP 429)$suffix")
+                400, 422 -> AIProviderException(AIProviderFailureKind.INVALID_RESPONSE, "Provider rejected the request (HTTP $status)$suffix")
+                in 500..599 -> AIProviderException(AIProviderFailureKind.SERVER, "Provider server error (HTTP $status)$suffix")
+                else -> AIProviderException(AIProviderFailureKind.INVALID_RESPONSE, "Provider returned HTTP $status$suffix")
+            }
         }
     }
 
@@ -198,6 +215,7 @@ class OpenAICompatibleProvider(private val config: OpenAICompatibleConfig) : AIP
             throw AIProviderException(AIProviderFailureKind.INVALID_ENDPOINT, "Invalid provider endpoint URL.")
         }
         try {
+            val isGroq = URL(config.normalizedEndpoint()).host.equals("api.groq.com", ignoreCase = true)
             val body = JSONObject()
                 .put("model", request.model)
                 .put("messages", JSONArray().apply {
@@ -205,13 +223,16 @@ class OpenAICompatibleProvider(private val config: OpenAICompatibleConfig) : AIP
                         put(JSONObject().put("role", message.role).put("content", message.content))
                     }
                 })
-                .put("temperature", request.temperature)
-                .put("max_tokens", request.maxTokens)
+                .put("temperature", if (isGroq) 0.6 else request.temperature)
+                .put("max_completion_tokens", request.maxTokens)
+            if (isGroq && request.model.startsWith("openai/gpt-oss-")) {
+                body.put("reasoning_effort", "low")
+            }
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw httpFailure(status)
+            if (status !in 200..299) throw httpFailure(status, responseBody, config.apiKey)
             val response = JSONObject(responseBody)
             val text = response.optJSONArray("choices")
                 ?.optJSONObject(0)
