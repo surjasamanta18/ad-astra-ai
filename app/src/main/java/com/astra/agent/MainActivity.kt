@@ -12,6 +12,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -187,6 +188,9 @@ fun AstraShell(repo: AstraRepository, openListeningTrigger: Int = 0, speak: (Str
     var tab by remember { mutableIntStateOf(0) }
     var dark by remember { mutableStateOf(false) }
     var secondaryPage by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = secondaryPage != null) {
+        secondaryPage = null
+    }
     LaunchedEffect(openListeningTrigger) {
         if (openListeningTrigger > 0) {
             secondaryPage = "listening"

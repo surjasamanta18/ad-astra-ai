@@ -41,11 +41,36 @@ def dump():
         f"uiautomator={last_output.strip()!r}; cat={raw[:240]!r}"
     )
 
+def node_bounds(node):
+    bounds = node.attrib.get("bounds", "")
+    if not bounds:
+        return None
+    left_top, right_bottom = bounds[1:-1].split("][")
+    x1, y1 = map(int, left_top.split(","))
+    x2, y2 = map(int, right_bottom.split(","))
+    return x1, y1, x2, y2
+
+def scrollable_bounds(root):
+    scrollables = []
+    for node in root.iter("node"):
+        bounds = node_bounds(node)
+        if node.attrib.get("scrollable") == "true" and bounds:
+            x1, y1, x2, y2 = bounds
+            scrollables.append(((x2 - x1) * (y2 - y1), bounds))
+    return max(scrollables, default=(0, None))[1]
+
+def swipe_scroll(bounds, toward_top):
+    x1, y1, x2, y2 = bounds
+    center_x = (x1 + x2) // 2
+    height = y2 - y1
+    if toward_top:
+        start_y, end_y = y1 + height // 4, y1 + 3 * height // 4
+    else:
+        start_y, end_y = y1 + 3 * height // 4, y1 + height // 4
+    adb("shell", "input", "swipe", str(center_x), str(start_y), str(center_x), str(end_y), "250")
+
 def tap_text(target, exact=False, timeout=45):
     deadline = time.time() + timeout
-    # Settings is a vertically scrolling screen. A destination card may be
-    # below the viewport, so first return to the top and then scan downward.
-    # Existing visible controls are still tapped immediately without scrolling.
     reset_scroll = False
     scanned = 0
     while time.time() < deadline:
@@ -54,24 +79,23 @@ def tap_text(target, exact=False, timeout=45):
             text = node.attrib.get("text", "")
             desc = node.attrib.get("content-desc", "")
             match = (text == target or desc == target) if exact else (target in text or target in desc)
-            if match and node.attrib.get("bounds"):
-                bounds = node.attrib["bounds"]
-                left_top, right_bottom = bounds[1:-1].split("][")
-                x1, y1 = map(int, left_top.split(","))
-                x2, y2 = map(int, right_bottom.split(","))
+            bounds = node_bounds(node)
+            if match and bounds:
+                x1, y1, x2, y2 = bounds
                 adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
-                time.sleep(1.1)
                 return
+        bounds = scrollable_bounds(root)
+        if bounds is None:
+            break
         if not reset_scroll:
             for _ in range(6):
-                adb("shell", "input", "swipe", "540", "500", "540", "1500", "250")
+                swipe_scroll(bounds, toward_top=True)
             reset_scroll = True
         elif scanned < 8:
-            adb("shell", "input", "swipe", "540", "1500", "540", "500", "300")
+            swipe_scroll(bounds, toward_top=False)
             scanned += 1
         else:
             break
-        time.sleep(.35)
     raise RuntimeError("Could not find UI text after scrolling: " + target)
 
 def wait_for_text(expected, timeout=12):
@@ -85,6 +109,8 @@ def wait_for_text(expected, timeout=12):
     raise RuntimeError("Timed out waiting for UI text: " + expected)
 
 def capture(name, expected=None, screenshot_first=False):
+    if expected:
+        wait_for_text(expected, timeout=30)
     # Splash screens are transient: capture pixels before the comparatively
     # slow uiautomator hierarchy dump can outlast the splash animation.
     screenshot = run(["adb", "exec-out", "screencap", "-p"], True) if screenshot_first else None
@@ -120,20 +146,23 @@ print("UI_REVIEW_PASS 01-splash: transient launch screen captured immediately")
 wait_for_text("Hi, I'm Ad Astra", timeout=90)
 capture("02-home", "Hi, I'm Ad Astra")
 tap_text("Chat", exact=True); capture("03-chat", "Hello! How can I help you today?")
-tap_text("Tasks", exact=True); capture("04-tasks", "Tasks")
-tap_text("Settings", exact=True); capture("05-settings", "Settings")
+tap_text("Tasks", exact=True); capture("04-tasks", "My Tasks")
+tap_text("Settings", exact=True); capture("05-settings", "Personalize your Ad Astra experience.")
 tap_text("Activity & History"); capture("06-activity", "Activity & History")
-tap_text("Back", exact=True)
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait_for_text("Personalize your Ad Astra experience.")
 tap_text("Memory"); capture("07-memory", "Memory")
 tap_text("Back", exact=True)
 tap_text("Tools & Permissions"); capture("08-tools", "Tools & Permissions")
 tap_text("Back", exact=True)
 tap_text("AI Provider & API Key"); capture("09-provider", "AI Provider & API Key")
 tap_text("Back", exact=True)
-tap_text("Home", exact=True); time.sleep(.5)
-adb("shell", "pm", "grant", "com.astra.agent", "android.permission.RECORD_AUDIO")
-tap_text("Ready to help you")
-# Capture the Listening destination in its safe, microphone-off state.
-# The test must never start a live microphone session automatically.
-capture("10-listening", "Voice session is off")
+tap_text("Home", exact=True)
+tap_text("Settings", exact=True)
+wait_for_text("Personalize your Ad Astra experience.")
+tap_text("Voice console", exact=True)
+# Keep the voice console in its safe, microphone-off state.
+capture("10-listening", "Background voice is off")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait_for_text("Personalize your Ad Astra experience.")
 print("UI_REVIEW_COMPLETE screens=10")
