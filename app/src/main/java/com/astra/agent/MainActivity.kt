@@ -90,6 +90,7 @@ import com.astra.agent.automation.AstraAccessibilityService
 import com.astra.agent.data.*
 import com.astra.agent.voice.AstraListeningService
 import com.astra.agent.voice.AstraListeningSession
+import com.astra.agent.voice.VoiceStartupDiagnostics
 import com.astra.agent.voice.AstraVoicePreferences
 import com.astra.agent.voice.ListeningSessionStatus
 import com.astra.agent.voice.PendingVoiceConfirmation
@@ -124,6 +125,9 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         syncVoiceAssistantStartupState()
+        VoiceStartupDiagnostics.consumeInterruptedStartup(this)?.let { diagnostic ->
+            AstraListeningSession.failed(diagnostic)
+        }
         if (intent?.getBooleanExtra(AstraListeningService.EXTRA_OPEN_LISTENING, false) == true) {
             openListeningTrigger++
         }
