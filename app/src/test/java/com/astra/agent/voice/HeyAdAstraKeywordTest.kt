@@ -19,9 +19,14 @@ class HeyAdAstraKeywordTest {
             .mapNotNull { it.trim().takeIf(String::isNotEmpty)?.substringBefore(' ') }
             .toSet()
 
-        val keywordLine = keywordFile.readText().trim()
-        val pieces = keywordLine.substringBefore(" :").split(' ')
-        assertTrue(pieces.all { it in vocabulary })
-        assertTrue(keywordLine.endsWith("@HEY_AD_ASTRA"))
+        val keywordLines = keywordFile.readLines().filter(String::isNotBlank)
+        assertTrue(keywordLines.size >= 3)
+        keywordLines.forEach { line ->
+            val pieces = line.substringBefore(" :").split(' ')
+            assertTrue(pieces.all { it in vocabulary })
+        }
+        assertTrue(keywordLines.any { it.endsWith("@AD_ASTRA") })
+        assertTrue(keywordLines.any { it.endsWith("@HEY_ASTRA") })
+        assertTrue(keywordLines.any { it.endsWith("@HEY_AD_ASTRA") })
     }
 }

@@ -1,49 +1,57 @@
 # Ad Astra architecture
 
-## Layers
-- Compose Android UI
-- Local Room database and repository
-- Agent planning contracts and central policy
-- Tool adapters (future, registered and permission-gated)
-- Optional online AI provider (not connected yet)
+## Current implementation
 
-## Safety and permissions
-- Plans should be previewed before executing consequential steps.
-- Tool adapters must check AgentPolicy and permission state.
-- Accessibility/UI automation is intentionally not enabled by this stage.
-- API credentials must not be committed; future credential storage will use Android secure storage.
-- Memory entries are local and user-deletable in the prototype.
+- Native Android application built with Kotlin, Jetpack Compose, Room and coroutines.
+- AI provider boundary for OpenAI-compatible chat-completions endpoints. Provider configuration and credentials are handled separately from Android UI automation.
+- Foreground microphone service with local Sherpa-ONNX wake-word processing, voice-session state and notification actions.
+- Opt-in AccessibilityService for bounded screen-text observation and approved UI actions.
+- Typed Android action contracts and a central preflight policy.
+- Local persistence for chat, tasks, memories and execution-session state.
 
-## Current limitation
-This release is a local prototype: there is no live LLM, remote backend, browser tool, autonomous phone control, or wake-word service.
+## Android automation boundary
 
-## Independent implementation review
+The current AccessibilityService is not an unrestricted computer-use engine:
 
-### Platform
-- `minSdk 26` supports Android 8 and newer; Android 11 (API 30) is not blocked by a higher minimum SDK.
-- Java and Kotlin targets are set to JVM 17. Gradle 8.9 with AGP 8.7.3 is the intended build toolchain.
-- Microphone access is runtime-gated, TTS is local to Android, and the app disables cleartext network traffic. No Accessibility, Device Admin, notification-listener, or phone-control capability is declared.
+- Screen text is collected only when the user explicitly requests a snapshot.
+- Password and editable node contents are excluded from the visible-text summary.
+- Clicks use an exact visible label and reject ambiguous, editable or password targets.
+- Scroll actions are bounded to a visible scrollable container.
+- External UI actions require approval before dispatch.
+- Screen-change fingerprints are observations only; they do not prove that the requested task succeeded.
 
-### Data and privacy
-- Chat, tasks, and memories remain in a local Room database. They are not encrypted by Room; Android OS security and full-disk/file-based encryption protect data only as allowed by device settings and app boundaries.
-- Data should be treated as sensitive on a shared or compromised device. A future encrypted store or Android Keystore-backed design should be added before storing credentials or secrets.
-- API credentials must remain outside source control and should use the Android Keystore or a backend-held secret, not local plaintext settings.
+The current screen-awareness path returns bounded accessibility text. It does not yet capture screenshot frames, send images to vision models, draw overlays, or provide autonomous end-to-end control.
 
-### Agent boundaries
-- `AgentPolicy` is an explicit allow/deny boundary, but it is contract-only until real tool adapters exist.
-- Unknown tools and malformed plans are rejected. Consequential tools require explicit approval in the current policy.
-- File, web, and Android automation adapters must enforce least privilege, preview changes, time out requests, and be revocable from Settings before activation.
+## Voice and background behavior
 
-### Speech and background work
-- Speech recognition uses the Android runtime permission and a system recognizer intent. It depends on an available recognizer and network availability may vary by provider.
-- TTS is initialized by Android and should be feature-detected rather than assumed.
-- Wake-word and continuous background listening are not implemented because Android 11 background limits, microphone privacy, battery use, OEM restrictions, and Foreground Service constraints require a dedicated, tested design.
-- This prototype must not claim always-on listening or autonomous phone control.
+- Wake-word audio is processed locally by the on-device detector and is not saved or uploaded as raw audio.
+- Microphone use is tied to an explicitly started foreground service and a visible notification.
+- Voice session state supports pause, resume, stop and confirmation handling.
+- Device/OEM battery restrictions can still interrupt background operation; physical-device qualification is required.
 
-### Online/offline roadmap
-1. Keep local Room and UI behavior fully functional offline.
-2. Add a provider abstraction and opt-in settings, with credentials held securely and no secrets in APK resources or source.
-3. Add server-issued streaming responses or a narrowly scoped provider adapter, with request limits and cancellation.
-4. Add read-only local tools first; require per-action approval for writes or external side effects.
-5. Add persisted task state, bounded retries, and user-visible verification for agent steps.
-6. Add offline model support only after memory, storage, and model-size budgets are measured on a representative device.
+## Security and privacy rules
+
+- Do not commit API credentials, keystores, tokens or private user data.
+- Keep provider requests separate from screen observation and action execution.
+- Do not capture or transmit screen content unless the user explicitly starts a screen-context session.
+- Exclude password/editable content and user-configured sensitive apps before screen context reaches a provider.
+- Do not retain screenshots by default.
+- Never execute arbitrary shell commands or model-generated code as phone actions.
+- Consequential actions must be previewed and individually approved.
+- Provide a visible session state and immediate stop control for any future screen-capture or overlay service.
+
+## Freefall-inspired direction
+
+See [FREEFALL_ANDROID_INTEGRATION.md](FREEFALL_ANDROID_INTEGRATION.md) for the repository audit, licensing notes, and staged plan.
+
+Ad Astra will remain a native Kotlin Android application. Freefall is a source of patterns for explicit session lifecycle, screen capture, structured commands, dry-run previews, sensitive-app exclusions and optional overlays. Ad Astra will not depend on Skydive's undocumented WebRTC protocol or embed a second agent runtime by default.
+
+## Planned stages
+
+1. Strengthen action previews and dry-run contracts without adding new permissions.
+2. Add an explicitly user-started screen-context session with consent, persistent status, immediate stop and sensitive-app exclusions.
+3. Add typed multimodal provider requests with model capability checks, size limits and cancellation.
+4. Add only bounded, allowlisted phone actions and optional overlay controls.
+5. Qualify on the Vivo 1901 / Android 11 device and measure APK size, RAM, CPU and battery.
+
+No later stage should be treated as implemented until its tests and device checks pass.

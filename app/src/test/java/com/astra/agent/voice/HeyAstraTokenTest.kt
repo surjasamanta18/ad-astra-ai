@@ -22,9 +22,11 @@ class HeyAstraTokenTest {
     @Test
     fun heyAstraAndHeyAdAstraTokensExistInBundledVocabulary() {
         val vocabulary = loadVocabulary()
+        val adAstraPieces = SherpaWakeWordDetector.AD_ASTRA_TOKENS.split(' ')
         val heyAstraPieces = SherpaWakeWordDetector.HEY_ASTRA_TOKENS.split(' ')
         val heyAdAstraPieces = SherpaWakeWordDetector.HEY_AD_ASTRA_TOKENS.split(' ')
 
+        assertTrue(adAstraPieces.all { it in vocabulary })
         assertTrue(heyAstraPieces.all { it in vocabulary })
         assertTrue(heyAdAstraPieces.all { it in vocabulary })
     }
@@ -34,6 +36,7 @@ class HeyAstraTokenTest {
         val low = SherpaWakeWordDetector.buildDynamicKeywords(WakeWordSensitivity.LOW)
         val high = SherpaWakeWordDetector.buildDynamicKeywords(WakeWordSensitivity.HIGH)
 
+        assertTrue(low.contains("@AD_ASTRA/"))
         assertTrue(low.contains("@HEY_ASTRA/"))
         assertTrue(low.contains("@HEY_AD_ASTRA"))
         assertTrue(low.contains(":${WakeWordSensitivity.LOW.keywordsScore} #${WakeWordSensitivity.LOW.keywordsThreshold}"))
@@ -42,6 +45,7 @@ class HeyAstraTokenTest {
 
     @Test
     fun formatDetectedKeywordMapsTagsToUserFacingPhrases() {
+        assertEquals("Ad Astra", SherpaWakeWordDetector.formatDetectedKeyword("@AD_ASTRA"))
         assertEquals("Hey Astra", SherpaWakeWordDetector.formatDetectedKeyword("▁HE Y ▁AS T RA @HEY_ASTRA"))
         assertEquals("Hey Ad Astra", SherpaWakeWordDetector.formatDetectedKeyword("@HEY_AD_ASTRA"))
     }

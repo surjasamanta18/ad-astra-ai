@@ -90,6 +90,7 @@ import com.astra.agent.automation.AstraAccessibilityService
 import com.astra.agent.data.*
 import com.astra.agent.voice.AstraListeningService
 import com.astra.agent.voice.AstraListeningSession
+import com.astra.agent.voice.VoiceStartupDiagnostics
 import com.astra.agent.voice.AstraVoicePreferences
 import com.astra.agent.voice.ListeningSessionStatus
 import com.astra.agent.voice.PendingVoiceConfirmation
@@ -123,7 +124,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        syncVoiceAssistantStartupState()
+        val startupDiagnostic = VoiceStartupDiagnostics.consumeInterruptedStartup(this)
+        syncVoiceAssistantStartupState(startupDiagnostic)
+        startupDiagnostic?.let { diagnostic ->
+            AstraListeningSession.failed(diagnostic)
+        }
         if (intent?.getBooleanExtra(AstraListeningService.EXTRA_OPEN_LISTENING, false) == true) {
             openListeningTrigger++
         }
@@ -155,7 +160,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun syncVoiceAssistantStartupState() {
+    private fun syncVoiceAssistantStartupState(startupDiagnostic: String? = null) {
         val voicePrefs = AstraVoicePreferences(this)
         val modelInfo = WakeWordModelGate.inspect(this)
         val powerManager = getSystemService(PowerManager::class.java)
@@ -167,8 +172,8 @@ class MainActivity : ComponentActivity() {
             language = voicePrefs.language,
             modelInfo = modelInfo,
             batterySaverActive = batterySaver,
-            interruptedNotice = if (interrupted) {
-                "Previous background voice session ended unexpectedly (OS kill or battery restriction). Tap Start to resume."
+            interruptedNotice = startupDiagnostic ?: if (interrupted) {
+                "Previous background voice session ended unexpectedly. No startup checkpoint was available; this does not prove a battery restriction."
             } else {
                 null
             },
@@ -2966,6 +2971,8 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
         android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.split(':')?.any { it.equals(serviceName, ignoreCase = true) } == true
     }.getOrDefault(false)
+    // Overlay access is optional and is requested only after the user taps its settings row.
+    val overlayGranted = android.provider.Settings.canDrawOverlays(context)
 
     AstraGlassBackdrop {
         Column(
@@ -3063,6 +3070,23 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
                         actionLabel = "Manage Accessibility permission",
                         onClick = {
                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                    )
+                    HorizontalDivider(color = Color(0xFF8EC7FF).copy(alpha = 0.14f))
+                    GlassPermissionItem(
+                        icon = Icons.Default.Layers,
+                        title = "Floating HUD & Drawing Overlay",
+                        subtitle = "Optional access for Ad Astra's floating controls and on-screen annotations",
+                        statusText = if (overlayGranted) "Granted" else "Off",
+                        isGranted = overlayGranted,
+                        actionLabel = if (overlayGranted) "Manage overlay access" else "Enable overlay access",
+                        onClick = {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + context.packageName)
+                                )
+                            )
                         }
                     )
                     HorizontalDivider(color = Color(0xFF8EC7FF).copy(alpha = 0.14f))
@@ -3227,41 +3251,47 @@ fun ToolsScreen(repo: AstraRepository, onBack: () -> Unit = {}) {
     }
 
     pending?.let { action ->
+        val request = if (action == "click") {
+            com.astra.agent.core.ActionRequest(
+                com.astra.agent.core.AgentAction.ClickVisibleLabel(label.trim()),
+                "User-requested visible-label click",
+                true
+            )
+        } else {
+            com.astra.agent.core.ActionRequest(
+                com.astra.agent.core.AgentAction.ScrollWindow(action == "scroll-forward"),
+                "User-requested scroll",
+                true
+            )
+        }
+        val preview = com.astra.agent.core.BoundedActionController.preview(request)
         AlertDialog(
             onDismissRequest = { if (!busy) pending = null },
             containerColor = Color(0xFF0E1F42),
             titleContentColor = Color.White,
             textContentColor = Color(0xFFDCE9FF),
-            title = { Text("Confirm Android action", fontWeight = FontWeight.SemiBold) },
+            title = { Text(preview.title, fontWeight = FontWeight.SemiBold) },
             text = {
-                Text(
-                    if (action == "click") {
-                        "Click the visible label: \"$label\"? Review the screen yourself before confirming."
-                    } else if (action == "scroll-forward") {
-                        "Scroll the active screen down?"
-                    } else {
-                        "Scroll the active screen up?"
-                    }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(preview.description)
+                    Text(
+                        "${preview.riskLabel} · Review the active screen before confirming.",
+                        color = Color(0xFF9BD8FF),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Nothing happens until you tap Confirm action. Cancel leaves the screen unchanged.",
+                        color = Color(0xFFA7BEE0),
+                        fontSize = 12.sp
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
                     enabled = !busy,
                     onClick = {
                         busy = true
-                        val request = if (action == "click") {
-                            com.astra.agent.core.ActionRequest(
-                                com.astra.agent.core.AgentAction.ClickVisibleLabel(label.trim()),
-                                "User-requested visible-label click",
-                                true
-                            )
-                        } else {
-                            com.astra.agent.core.ActionRequest(
-                                com.astra.agent.core.AgentAction.ScrollWindow(action == "scroll-forward"),
-                                "User-requested scroll",
-                                true
-                            )
-                        }
                         scope.launch {
                             try {
                                 result = com.astra.agent.core.AgentActionDispatcher(context, repo).dispatch(request, true)

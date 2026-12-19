@@ -61,7 +61,7 @@ data class VoiceAssistantState(
     val backgroundEnabled: Boolean = false,
     val foregroundServiceRunning: Boolean = false,
     val microphoneHardwareActive: Boolean = false,
-    val wakePhrase: String = "Hey Astra / Hey Ad Astra",
+    val wakePhrase: String = "Ad Astra / Hey Astra / Hey Ad Astra",
     val sensitivity: WakeWordSensitivity = WakeWordSensitivity.BALANCED,
     val language: VoiceCommandLanguage = VoiceCommandLanguage.AUTO_EN_HI,
     val batterySaverActive: Boolean = false,

@@ -19,6 +19,7 @@ import android.os.Process
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.astra.agent.MainActivity
+import com.astra.agent.automation.AstraCursorOverlay
 import com.astra.agent.core.AgentActionDispatcher
 import com.astra.agent.data.AstraDatabase
 import com.astra.agent.data.AstraRepository
@@ -45,6 +46,7 @@ class AstraListeningService : Service() {
     private var recorder: AudioRecord? = null
     private var captureThread: Thread? = null
     private var wakeWordDetector: SherpaWakeWordDetector? = null
+    private var cursorOverlay: AstraCursorOverlay? = null
 
     private lateinit var voicePrefs: AstraVoicePreferences
     private lateinit var audioStateManager: AstraAudioStateManager
@@ -216,18 +218,22 @@ class AstraListeningService : Service() {
             return START_NOT_STICKY
         }
 
+        VoiceStartupDiagnostics.begin(this)
         return try {
+            VoiceStartupDiagnostics.checkpoint(this, "Creating microphone notification")
             createChannel()
             currentNotificationPhase = VoicePipelinePhase.STARTING
             currentNotificationText = "Starting local wake-word listener…"
             startForegroundCompat(buildNotification(currentNotificationPhase, currentNotificationText))
 
+            VoiceStartupDiagnostics.checkpoint(this, "Checking on-device wake-word model")
             val modelInfo = WakeWordModelGate.inspect(applicationContext)
             syncPreferencesToSession(modelInfo)
             if (modelInfo.availability != WakeWordModelAvailability.AVAILABLE) {
                 throw IllegalStateException(modelInfo.missingRequirement ?: "Wake-word model unavailable")
             }
 
+            VoiceStartupDiagnostics.checkpoint(this, "Preparing Android audio focus")
             audioStateManager.startObserving(permissionGranted = true)
             if (!audioStateManager.requestAudioFocus()) {
                 throw IllegalStateException("Audio focus unavailable")
@@ -235,10 +241,12 @@ class AstraListeningService : Service() {
 
             synchronized(lifecycleLock) {
                 if (stopping) return START_NOT_STICKY
+                VoiceStartupDiagnostics.checkpoint(this, "Loading Sherpa-ONNX native wake-word engine")
                 wakeWordDetector = SherpaWakeWordDetector(
                     context = applicationContext,
                     sensitivity = voicePrefs.sensitivity,
                 )
+                VoiceStartupDiagnostics.checkpoint(this, "Wake-word engine loaded; preparing microphone")
                 serviceActive = true
             }
             voicePrefs.markSessionStarted()
@@ -250,9 +258,27 @@ class AstraListeningService : Service() {
 
             startMicCapture()
             AstraListeningSession.active()
+            // Visual-only cursor; shown only with separately granted overlay permission.
+            if (android.provider.Settings.canDrawOverlays(this)) {
+                val metrics = resources.displayMetrics
+                val x = (metrics.widthPixels / 2f) - (14f * metrics.density)
+                val y = (metrics.heightPixels / 2f) - (14f * metrics.density)
+                cursorOverlay = cursorOverlay ?: AstraCursorOverlay(this)
+                cursorOverlay?.show(x, y)
+            }
+            VoiceStartupDiagnostics.complete(this)
             updateNotification(VoicePipelinePhase.WAKE_LISTENING, "Listening locally for \"Hey Astra\"")
             START_NOT_STICKY
+        } catch (error: LinkageError) {
+            VoiceStartupDiagnostics.fail(this, "Native voice engine load failed: " + error.javaClass.simpleName + ": " + error.message.orEmpty())
+            stopServiceInternal(
+                ListeningSessionStatus.FAILED,
+                "Voice engine could not load: ${error.message ?: error.javaClass.simpleName}",
+                disablePreference = true,
+            )
+            START_NOT_STICKY
         } catch (error: Exception) {
+            VoiceStartupDiagnostics.fail(this, "Voice startup failed: " + error.javaClass.simpleName + ": " + error.message.orEmpty())
             stopServiceInternal(
                 ListeningSessionStatus.FAILED,
                 "Unable to start: ${error.message ?: "unknown error"}",
@@ -335,6 +361,7 @@ class AstraListeningService : Service() {
                 throw SecurityException("Microphone permission not granted")
             }
 
+            VoiceStartupDiagnostics.checkpoint(this, "Creating Android AudioRecord microphone")
             val rate = 16000
             val minSize = AudioRecord.getMinBufferSize(
                 rate,
@@ -357,6 +384,7 @@ class AstraListeningService : Service() {
 
             val detector = wakeWordDetector
                 ?: throw IllegalStateException("Wake-word detector not initialized")
+            VoiceStartupDiagnostics.checkpoint(this, "Starting wake-word detector stream")
             detector.startWithKeyword { phrase ->
                 if (!serviceActive || stopping || sessionManager.isTurnActive()) return@startWithKeyword
                 AstraListeningSession.detected(phrase)
@@ -368,6 +396,7 @@ class AstraListeningService : Service() {
             recorder = audio
             audioStateManager.attachAudioSessionId(audio.audioSessionId)
             audio.startRecording()
+            VoiceStartupDiagnostics.checkpoint(this, "Microphone recording started")
             captureActive = true
 
             val chunkShorts = (minSize / 2).coerceAtLeast(1280)
@@ -461,9 +490,17 @@ class AstraListeningService : Service() {
         releaseMicCaptureOnly(pauseDetector = false)
         runCatching { wakeWordDetector?.release() }
         wakeWordDetector = null
+        runCatching { cursorOverlay?.close() }
+        cursorOverlay = null
 
         runCatching { audioStateManager.stopObserving() }
         voicePrefs.markSessionStoppedCleanly(disableBackgroundPreference = disablePreference)
+
+        if (status == ListeningSessionStatus.FAILED) {
+            VoiceStartupDiagnostics.fail(this, message)
+        } else {
+            VoiceStartupDiagnostics.complete(this)
+        }
 
         when (status) {
             ListeningSessionStatus.PERMISSION_DENIED -> AstraListeningSession.permissionDenied(message)
@@ -510,6 +547,12 @@ class AstraListeningService : Service() {
         if (!serviceActive || stopping) return
         currentNotificationPhase = phase
         currentNotificationText = detailText
+        cursorOverlay?.setVisible(
+            phase != VoicePipelinePhase.PAUSED &&
+                phase != VoicePipelinePhase.FAILED &&
+                phase != VoicePipelinePhase.OFF &&
+                phase != VoicePipelinePhase.STOPPED
+        )
         val manager = getSystemService(NotificationManager::class.java) ?: return
         manager.notify(NOTIFICATION_ID, buildNotification(phase, detailText))
     }
