@@ -19,14 +19,14 @@ object VoiceStartupDiagnostics {
             .putBoolean(KEY_PENDING, true)
             .putString(KEY_STAGE, "Starting voice service")
             .remove(KEY_FAILURE)
-            .apply()
+            .commit()
     }
 
     @Synchronized
     fun checkpoint(context: Context, stage: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_STAGE, stage.take(180))
-            .apply()
+            .commit()
     }
 
     @Synchronized
@@ -34,7 +34,7 @@ object VoiceStartupDiagnostics {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_PENDING, false)
             .putString(KEY_FAILURE, reason.take(500))
-            .apply()
+            .commit()
     }
 
     @Synchronized
@@ -43,7 +43,7 @@ object VoiceStartupDiagnostics {
             .putBoolean(KEY_PENDING, false)
             .remove(KEY_FAILURE)
             .putString(KEY_STAGE, "Listening started successfully")
-            .apply()
+            .commit()
     }
 
     @Synchronized
@@ -53,7 +53,7 @@ object VoiceStartupDiagnostics {
                 KEY_FAILURE,
                 "App process crashed: " + error.javaClass.simpleName + ": " + error.message.orEmpty().take(400),
             )
-            .apply()
+            .commit()
     }
 
     @Synchronized
@@ -72,7 +72,7 @@ object VoiceStartupDiagnostics {
             }
             append("The saved checkpoint is diagnostic evidence, not a confirmed root cause.")
         }
-        prefs.edit().putBoolean(KEY_PENDING, false).putString(KEY_FAILURE, message).apply()
+        prefs.edit().putBoolean(KEY_PENDING, false).putString(KEY_FAILURE, message).commit()
         return message
     }
 }
