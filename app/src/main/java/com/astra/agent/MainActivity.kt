@@ -124,8 +124,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        syncVoiceAssistantStartupState()
-        VoiceStartupDiagnostics.consumeInterruptedStartup(this)?.let { diagnostic ->
+        val startupDiagnostic = VoiceStartupDiagnostics.consumeInterruptedStartup(this)
+        syncVoiceAssistantStartupState(startupDiagnostic)
+        startupDiagnostic?.let { diagnostic ->
             AstraListeningSession.failed(diagnostic)
         }
         if (intent?.getBooleanExtra(AstraListeningService.EXTRA_OPEN_LISTENING, false) == true) {
@@ -159,7 +160,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun syncVoiceAssistantStartupState() {
+    private fun syncVoiceAssistantStartupState(startupDiagnostic: String? = null) {
         val voicePrefs = AstraVoicePreferences(this)
         val modelInfo = WakeWordModelGate.inspect(this)
         val powerManager = getSystemService(PowerManager::class.java)
@@ -171,8 +172,8 @@ class MainActivity : ComponentActivity() {
             language = voicePrefs.language,
             modelInfo = modelInfo,
             batterySaverActive = batterySaver,
-            interruptedNotice = if (interrupted) {
-                "Previous background voice session ended unexpectedly (OS kill or battery restriction). Tap Start to resume."
+            interruptedNotice = startupDiagnostic ?: if (interrupted) {
+                "Previous background voice session ended unexpectedly. No startup checkpoint was available; this does not prove a battery restriction."
             } else {
                 null
             },
