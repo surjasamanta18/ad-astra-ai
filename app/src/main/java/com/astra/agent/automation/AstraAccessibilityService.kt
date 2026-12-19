@@ -31,9 +31,14 @@ class AstraAccessibilityService : AccessibilityService() {
                     is TargetMatch.Unique -> {
                         val index = observed.indexOf(match.target)
                         if (index < 0 || index >= candidates.size) "Target mapping failed safely."
-                        else if (candidates[index].performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                            "Clicked approved visible label."
-                        else "Click was rejected by Android."
+                        else {
+                            val bounds = android.graphics.Rect()
+                            candidates[index].getBoundsInScreen(bounds)
+                            AstraCursorOverlay.moveActiveTo(bounds.exactCenterX(), bounds.exactCenterY())
+                            if (candidates[index].performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                                "Clicked approved visible label."
+                            else "Click was rejected by Android."
+                        }
                     }
                 }
             } finally { candidates.forEach { it.recycle() } }
@@ -70,6 +75,9 @@ class AstraAccessibilityService : AccessibilityService() {
             try {
                 if (containers.isEmpty()) return "No visible scrollable container."
                 val container = containers.maxByOrNull { it.childCount } ?: return "No visible scrollable container."
+                val bounds = android.graphics.Rect()
+                container.getBoundsInScreen(bounds)
+                AstraCursorOverlay.moveActiveTo(bounds.exactCenterX(), bounds.exactCenterY())
                 val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
                 if (container.performAction(action)) "Scroll action performed." else "Scrollable container rejected action."
             } finally { containers.forEach { it.recycle() } }
