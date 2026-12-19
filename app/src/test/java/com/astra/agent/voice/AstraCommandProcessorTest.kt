@@ -130,6 +130,18 @@ class AstraCommandProcessorTest {
     }
 
     @Test
+    fun explicitScreenUnderstandingPhrasesAreSeparatedFromOrdinaryChat() {
+        val describe = VoiceCommandParser.parse("describe my screen")
+        val question = VoiceCommandParser.parse("look at my screen and explain the buttons")
+        val ordinary = VoiceCommandParser.parse("explain how Android accessibility works")
+
+        assertTrue(describe is VoiceCommandIntent.AskAssistantWithScreen)
+        assertTrue(question is VoiceCommandIntent.AskAssistantWithScreen)
+        assertTrue(ordinary is VoiceCommandIntent.AskAssistant)
+        assertFalse(ordinary is VoiceCommandIntent.AskAssistantWithScreen)
+    }
+
+    @Test
     fun confirmationParserDistinguishesEnglishAndHindiApprovalFromAmbiguity() {
         assertEquals(ConfirmationReply.APPROVED, VoiceCommandParser.parseConfirmationReply("Yes!"))
         assertEquals(ConfirmationReply.APPROVED, VoiceCommandParser.parseConfirmationReply("हाँ"))
