@@ -547,6 +547,12 @@ class AstraListeningService : Service() {
         if (!serviceActive || stopping) return
         currentNotificationPhase = phase
         currentNotificationText = detailText
+        cursorOverlay?.setVisible(
+            phase != VoicePipelinePhase.PAUSED &&
+                phase != VoicePipelinePhase.FAILED &&
+                phase != VoicePipelinePhase.OFF &&
+                phase != VoicePipelinePhase.STOPPED
+        )
         val manager = getSystemService(NotificationManager::class.java) ?: return
         manager.notify(NOTIFICATION_ID, buildNotification(phase, detailText))
     }
