@@ -59,6 +59,7 @@ internal class AstraCursorOverlay(context: Context) {
             manager.addView(cursor, layout)
             view = cursor
             params = layout
+            activeOverlay = this
             true
         } catch (_: SecurityException) {
             false
@@ -96,7 +97,17 @@ internal class AstraCursorOverlay(context: Context) {
         val cursor = view ?: return
         view = null
         params = null
+        if (activeOverlay === this) activeOverlay = null
         runCatching { manager.removeViewImmediate(cursor) }
+    }
+
+    companion object {
+        @Volatile private var activeOverlay: AstraCursorOverlay? = null
+
+        /** Moves the visible pointer to a screen-space target selected by an approved action. */
+        fun moveActiveTo(x: Float, y: Float): Boolean = activeOverlay?.moveTo(x, y) == true
+
+        fun hideActive() { activeOverlay?.hide() }
     }
 
     private class CursorView(
