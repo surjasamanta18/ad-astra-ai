@@ -92,6 +92,10 @@ internal class AstraCursorOverlay(context: Context) {
         view?.visibility = View.INVISIBLE
     }
 
+    fun setVisible(visible: Boolean) {
+        view?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+    }
+
     /** Removes the overlay and releases its WindowManager reference. */
     fun close() {
         val cursor = view ?: return
