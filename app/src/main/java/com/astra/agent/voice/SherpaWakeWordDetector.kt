@@ -178,13 +178,15 @@ class SherpaWakeWordDetector(
     }
 
     companion object {
+        const val AD_ASTRA_TOKENS = "▁A D ▁AS T RA"
         const val HEY_ASTRA_TOKENS = "▁HE Y ▁AS T RA"
         const val HEY_AD_ASTRA_TOKENS = "▁HE Y ▁A D ▁AS T RA"
 
         fun buildDynamicKeywords(sensitivity: WakeWordSensitivity): String {
             val score = sensitivity.keywordsScore
             val threshold = sensitivity.keywordsThreshold
-            return "$HEY_ASTRA_TOKENS :$score #$threshold @HEY_ASTRA/" +
+            return "$AD_ASTRA_TOKENS :$score #$threshold @AD_ASTRA/" +
+                "$HEY_ASTRA_TOKENS :$score #$threshold @HEY_ASTRA/" +
                 "$HEY_AD_ASTRA_TOKENS :$score #$threshold @HEY_AD_ASTRA"
         }
 
@@ -192,6 +194,7 @@ class SherpaWakeWordDetector(
             val normalized = rawKeyword.trim().uppercase()
             return when {
                 normalized.contains("HEY_AD_ASTRA") -> "Hey Ad Astra"
+                normalized.contains("AD_ASTRA") -> "Ad Astra"
                 normalized.contains("HEY_ASTRA") -> "Hey Astra"
                 else -> "Hey Astra"
             }
