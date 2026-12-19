@@ -252,6 +252,13 @@ class AstraListeningService : Service() {
             AstraListeningSession.active()
             updateNotification(VoicePipelinePhase.WAKE_LISTENING, "Listening locally for \"Hey Astra\"")
             START_NOT_STICKY
+        } catch (error: LinkageError) {
+            stopServiceInternal(
+                ListeningSessionStatus.FAILED,
+                "Voice engine could not load: ${error.message ?: error.javaClass.simpleName}",
+                disablePreference = true,
+            )
+            START_NOT_STICKY
         } catch (error: Exception) {
             stopServiceInternal(
                 ListeningSessionStatus.FAILED,
