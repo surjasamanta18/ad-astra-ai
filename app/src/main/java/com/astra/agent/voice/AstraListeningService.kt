@@ -19,6 +19,7 @@ import android.os.Process
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.astra.agent.MainActivity
+import com.astra.agent.automation.AstraCursorOverlay
 import com.astra.agent.core.AgentActionDispatcher
 import com.astra.agent.data.AstraDatabase
 import com.astra.agent.data.AstraRepository
@@ -45,6 +46,7 @@ class AstraListeningService : Service() {
     private var recorder: AudioRecord? = null
     private var captureThread: Thread? = null
     private var wakeWordDetector: SherpaWakeWordDetector? = null
+    private var cursorOverlay: AstraCursorOverlay? = null
 
     private lateinit var voicePrefs: AstraVoicePreferences
     private lateinit var audioStateManager: AstraAudioStateManager
@@ -256,6 +258,14 @@ class AstraListeningService : Service() {
 
             startMicCapture()
             AstraListeningSession.active()
+            // Visual-only cursor; shown only with separately granted overlay permission.
+            if (android.provider.Settings.canDrawOverlays(this)) {
+                val metrics = resources.displayMetrics
+                val x = (metrics.widthPixels / 2f) - (14f * metrics.density)
+                val y = (metrics.heightPixels / 2f) - (14f * metrics.density)
+                cursorOverlay = cursorOverlay ?: AstraCursorOverlay(this)
+                cursorOverlay?.show(x, y)
+            }
             VoiceStartupDiagnostics.complete(this)
             updateNotification(VoicePipelinePhase.WAKE_LISTENING, "Listening locally for \"Hey Astra\"")
             START_NOT_STICKY
@@ -480,6 +490,8 @@ class AstraListeningService : Service() {
         releaseMicCaptureOnly(pauseDetector = false)
         runCatching { wakeWordDetector?.release() }
         wakeWordDetector = null
+        runCatching { cursorOverlay?.close() }
+        cursorOverlay = null
 
         runCatching { audioStateManager.stopObserving() }
         voicePrefs.markSessionStoppedCleanly(disableBackgroundPreference = disablePreference)
